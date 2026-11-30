@@ -8,6 +8,7 @@ import { DeleteAccount } from '@/features/settings/delete-account'
 import { DownloadData } from '@/features/settings/download-data'
 import { NotificationSettings } from '@/features/settings/notification-settings'
 import { PlatformLogo } from '@/components/ui/platform-logo'
+import { SwipeRow } from '@/components/ui/swipe-row'
 
 const SECTIONS = [
   { id: 'settings-profile', label: 'Profile and preferences' },
@@ -23,13 +24,16 @@ export function SettingsPage() {
     <div>
       <h1 className="mb-1 text-2xl font-bold text-[var(--color-text-primary)]">Settings</h1>
       <p className="mb-3 text-[var(--color-text-secondary)]">Change anything you told Hiba during onboarding, at any time.</p>
-      <nav aria-label="Settings sections" className="mb-5 flex flex-wrap gap-2">
-        {SECTIONS.map((s) => (
-          <a key={s.id} href={`#${s.id}`}
-            className="rounded-full border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)] hover:border-[var(--color-primary-light)]">
-            {s.label}
-          </a>
-        ))}
+      {/* One row of green capsules, swiped right to left on a phone (owner, 30 Nov 2026, HPD-178). */}
+      <nav aria-label="Settings sections" className="mb-5">
+        <SwipeRow>
+          {SECTIONS.map((s) => (
+            <a key={s.id} href={`#${s.id}`}
+              className="whitespace-nowrap rounded-full border border-[var(--color-primary)] bg-[var(--color-primary-light)] px-4 py-1.5 text-sm font-medium text-black shadow-sm hover:bg-[var(--color-primary)] active:scale-95 active:bg-[var(--color-primary)]">
+              {s.label}
+            </a>
+          ))}
+        </SwipeRow>
       </nav>
 
       <section id="settings-profile" aria-label="Profile and preferences" className="scroll-mt-4">

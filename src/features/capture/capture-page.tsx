@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, Check, Copy, Loader2, Mic, Plus, ShieldCheck, Square, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Check, Copy, Eye, Loader2, Mic, Plus, ShieldCheck, Square, Trash2 } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useSession } from '@/features/auth/use-session'
 import { SignInAgainButton } from '@/features/auth/components/sign-in-again-button'
@@ -13,6 +13,7 @@ import { Modal } from '@/components/ui/modal'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { RewriteBox, VersionHistory } from '@/features/capture/rewrite-and-versions'
 import { LinkedInPublishPanel } from '@/features/linkedin/linkedin-components'
+import { ApprovedConfirmation } from '@/features/linkedin/approved-confirmation'
 import { SCHEDULE_ERROR_TEXT, ScheduleError, backToApproved } from '@/features/content/api/schedule-service'
 import { PostMedia, type PostMediaHandle } from '@/features/capture/post-attachment'
 import { AttachmentMenu } from '@/features/capture/attachment-menu'
@@ -117,6 +118,8 @@ export function CapturePage() {
   const [approving, setApproving] = useState(false)
   // Publish automatically (HPD-163): what happened after Approve, for the post it applies to.
   const [autoNote, setAutoNote] = useState<{ postId: string; text: string } | null>(null)
+  // HPD-177: approved LinkedIn posts open on the final check; these were reopened with Back to edit.
+  const [editingApproved, setEditingApproved] = useState<string[]>([])
   // HPD-57: archive, restore and permanent delete of the open post.
   const [lifecycle, setLifecycle] = useState<{ busy: boolean; confirmScheduled: boolean; deleteOpen: boolean; message: string | null; error: string | null }>(
     { busy: false, confirmScheduled: false, deleteOpen: false, message: null, error: null },
@@ -628,6 +631,83 @@ export function CapturePage() {
     const mediaEditable = !locked
     const canAttach = active.platform === 'linkedin' && Boolean(userId) && mediaEditable
     const anyDraft = posts.some((p) => AWAITING_REVIEW.includes(p.status))
+    // Swipe right to left when they do not all fit (owner, 25 Nov 2026).
+    const platformTabs = (withAdd: boolean) => (
+      <SwipeRow role="tablist" aria-label="Platforms" className="mb-3">
+        {posts.map((p) => (
+          <button
+            key={p.id}
+            role="tab"
+            type="button"
+            aria-selected={p.platform === tab}
+            onClick={() => {
+              setTab(p.platform)
+              setCopied(null)
+              setFieldError(null)
+              setLifecycle({ busy: false, confirmScheduled: false, deleteOpen: false, message: null, error: null })
+            }}
+            className={clsx(
+              'flex items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-1.5 text-sm shadow-sm',
+              p.platform === tab
+                ? 'border-[var(--color-primary)] bg-[var(--color-surface)] font-semibold text-[var(--color-primary-dark)] ring-2 ring-[var(--color-primary-light)]'
+                : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)]',
+            )}
+          >
+            <PlatformLogo platform={p.platform} />
+            {PLATFORMS.find((x) => x.id === p.platform)?.name}
+            {!AWAITING_REVIEW.includes(p.status) && <Check size={14} aria-label={STATUS_LABELS[p.status]} />}
+          </button>
+        ))}
+        {withAdd && PLATFORMS.filter((x) => !posts.some((p) => p.platform === x.id)).map((x) => (
+          <button key={x.id} type="button" onClick={() => addPlatform(x.id)} disabled={!online || adding !== null}
+            className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-[var(--color-primary-light)] bg-[var(--color-surface)]/70 px-4 py-1.5 text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-50">
+            {adding === x.id ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
+            <PlatformLogo platform={x.id} />
+            {adding === x.id ? `Writing the ${x.name}...` : `Also write ${x.name}`}
+          </button>
+        ))}
+      </SwipeRow>
+    )
+    // HPD-177: an approved (or scheduled) LinkedIn post opens on one final check: Schedule, Publish now, Back to edit.
+    const finalCheck = active.platform === 'linkedin' && Boolean(ideaId) && !editingApproved.includes(active.id)
+      && (active.status === 'approved' || (active.status === 'scheduled' && Boolean(active.scheduled_for)))
+    if (finalCheck) {
+      return (
+        <div>
+          <h1 id="drafts-title" className="mb-4 scroll-mt-4 text-2xl font-bold text-[var(--color-text-primary)]">Your post</h1>
+          {leaveDialog}
+          {errorBanner}
+          {posts.length > 1 && platformTabs(false)}
+          <Card>
+            <ApprovedConfirmation
+              key={active.id}
+              postId={active.id}
+              ideaId={ideaId!}
+              text={active.body}
+              images={imagesOf(active)}
+              attachment={active.attachment ?? null}
+              followUps={followUps}
+              scheduledFor={active.status === 'scheduled' ? active.scheduled_for ?? null : null}
+              note={autoNote?.postId === active.id ? autoNote.text : null}
+              onBackToEdit={() => setEditingApproved((ids) => [...ids, active.id])}
+              onScheduleChange={(at) => {
+                setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: at ? 'scheduled' : 'approved', scheduled_for: at } : p)))
+                setAutoNote(null)
+                queryClient.invalidateQueries({ queryKey: ['home-posts'] })
+                queryClient.invalidateQueries({ queryKey: ['calendar'] })
+                queryClient.invalidateQueries({ queryKey: ['library'] })
+              }}
+              onPublished={(url, problem) => {
+                setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: 'published', external_url: url } : p)))
+                setLifecycle({ busy: false, confirmScheduled: false, deleteOpen: false, message: null, error: problem ?? null })
+                queryClient.invalidateQueries({ queryKey: ['home-posts'] })
+                queryClient.invalidateQueries({ queryKey: ['library'] })
+              }}
+            />
+          </Card>
+        </div>
+      )
+    }
     return (
       <div>
         <h1 id="drafts-title" className="mb-4 scroll-mt-4 text-2xl font-bold text-[var(--color-text-primary)]">Your drafts</h1>
@@ -637,41 +717,7 @@ export function CapturePage() {
           <p className="mb-3 flex items-center gap-2 text-sm text-[var(--color-text-secondary)]">
             Status: <StatusBadge status={active.status} />
           </p>
-          {/* Swipe right to left when they do not all fit (owner, 25 Nov 2026). */}
-          <SwipeRow role="tablist" aria-label="Platforms" className="mb-3">
-            {posts.map((p) => (
-              <button
-                key={p.id}
-                role="tab"
-                type="button"
-                aria-selected={p.platform === tab}
-                onClick={() => {
-                  setTab(p.platform)
-                  setCopied(null)
-                  setFieldError(null)
-                  setLifecycle({ busy: false, confirmScheduled: false, deleteOpen: false, message: null, error: null })
-                }}
-                className={clsx(
-                  'flex items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-1.5 text-sm shadow-sm',
-                  p.platform === tab
-                    ? 'border-[var(--color-primary)] bg-[var(--color-surface)] font-semibold text-[var(--color-primary-dark)] ring-2 ring-[var(--color-primary-light)]'
-                    : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)]',
-                )}
-              >
-                <PlatformLogo platform={p.platform} />
-                {PLATFORMS.find((x) => x.id === p.platform)?.name}
-                {!AWAITING_REVIEW.includes(p.status) && <Check size={14} aria-label={STATUS_LABELS[p.status]} />}
-              </button>
-            ))}
-            {PLATFORMS.filter((x) => !posts.some((p) => p.platform === x.id)).map((x) => (
-              <button key={x.id} type="button" onClick={() => addPlatform(x.id)} disabled={!online || adding !== null}
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-[var(--color-primary-light)] bg-[var(--color-surface)]/70 px-4 py-1.5 text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-50">
-                {adding === x.id ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
-                <PlatformLogo platform={x.id} />
-                {adding === x.id ? `Writing the ${x.name}...` : `Also write ${x.name}`}
-              </button>
-            ))}
-          </SwipeRow>
+          {platformTabs(true)}
 
           {active.platform === 'substack' && (
             <label className="mb-3 block text-sm font-medium text-[var(--color-text-primary)]">
@@ -785,18 +831,24 @@ export function CapturePage() {
                   }}
                 />
               )}
-              {active.platform === 'linkedin' && ideaId && (active.status === 'approved' || active.status === 'published'
+              {active.platform === 'linkedin' && ideaId && (active.status === 'approved'
                 || (active.status === 'scheduled' && Boolean(active.scheduled_for))) && (
+                <button type="button" className={`${primaryBtn} mt-3`}
+                  onClick={() => { flushSave(); setEditingApproved((ids) => ids.filter((id) => id !== active.id)) }}>
+                  <Eye size={16} aria-hidden="true" /> Done editing: final check
+                </button>
+              )}
+              {active.platform === 'linkedin' && ideaId && active.status === 'published' && (
                 <LinkedInPublishPanel
                   postId={active.id}
                   ideaId={ideaId}
-                  isPublished={active.status === 'published'}
+                  isPublished
                   text={active.body}
                   images={imagesOf(active)}
                   attachment={active.attachment ?? null}
                   followUps={followUps}
                   publishedUrl={active.external_url ?? null}
-                  scheduledFor={active.status === 'scheduled' ? active.scheduled_for : null}
+                  scheduledFor={null}
                   onScheduleChange={(at) => {
                     setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: at ? 'scheduled' : 'approved', scheduled_for: at } : p)))
                     queryClient.invalidateQueries({ queryKey: ['home-posts'] })

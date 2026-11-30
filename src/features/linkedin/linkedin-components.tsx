@@ -6,7 +6,7 @@ import { CalendarClock, ExternalLink, Loader2, Send } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import {
   LINKEDIN_ERROR_TEXT, LinkedInError, disconnectLinkedIn, isExpired, linkedInFunctionIsCurrent, publishToLinkedIn,
-  startLinkedInConnect, type LinkedInErrorCode,
+  type LinkedInErrorCode,
 } from '@/features/linkedin/linkedin-service'
 import { imagePreviewUrl, type PostImageItem } from '@/features/content/api/image-service'
 import type { PostAttachment } from '@/features/content/api/media-service'
@@ -18,6 +18,7 @@ import {
 } from '@/features/content/api/schedule-service'
 import { PlatformLogo } from '@/components/ui/platform-logo'
 import { PostImageGrid } from '@/features/linkedin/post-image-grid'
+import { useConnectAction } from '@/features/linkedin/use-connect-action'
 
 const primaryBtn =
   'inline-flex items-center justify-center gap-2 rounded-[var(--radius-sm)] bg-[var(--color-primary-dark)] px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50'
@@ -27,7 +28,7 @@ const outlineBtn =
 const codeOf = (e: unknown): LinkedInErrorCode => (e instanceof LinkedInError ? e.code : 'unknown')
 
 /** Shown after the person pressed Cancel on LinkedIn's approval screen and came back here. */
-function CancelledNotice() {
+export function CancelledNotice() {
   const { notice, dismiss } = useLinkedInNotice()
   if (notice !== 'cancelled') return null
   return (
@@ -38,22 +39,6 @@ function CancelledNotice() {
   )
 }
 
-function useConnectAction(returnTo: string) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<LinkedInErrorCode | null>(null)
-  async function connect() {
-    setBusy(true)
-    setError(null)
-    try {
-      await startLinkedInConnect(returnTo)
-      // The browser is now leaving for LinkedIn.
-    } catch (e) {
-      setError(codeOf(e))
-      setBusy(false)
-    }
-  }
-  return { busy, error, connect }
-}
 
 /** HPD-63, 64, 65, 80: LinkedIn connection status with connect, reconnect and disconnect. */
 export function LinkedInConnectionCard() {
@@ -431,7 +416,7 @@ export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished
 }
 
 /** A scheduled LinkedIn post: when it goes out, move it, or cancel (HPD-69, HPD-70). */
-function ScheduledBox({ postId, scheduledFor, followUps, onChange }: {
+export function ScheduledBox({ postId, scheduledFor, followUps, onChange }: {
   postId: string
   scheduledFor: string
   followUps: boolean

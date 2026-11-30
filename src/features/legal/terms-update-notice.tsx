@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Banner } from '@/components/ui/banner'
 import { useSession } from '@/features/auth/use-session'
@@ -10,7 +10,19 @@ import { EFFECTIVE_DATE, TERMS_VERSION } from '@/lib/legal'
  * HPD-156: tells people who signed up under an older version that the Privacy Policy and Terms
  * changed (Privacy Policy section 13 promises this). Pressing Got it records the new version on
  * their profile, so it does not come back on any device.
+ * HPD-178: it also remembers Got it on this device, so it never pops up again here even when
+ * saving to the profile fails (the owner saw it coming back). Saving is retried quietly.
  */
+const seenKey = (userId: string) => `hiba:terms-seen:${userId}:${TERMS_VERSION}`
+
+function seenHere(userId: string): boolean {
+  try { return localStorage.getItem(seenKey(userId)) === '1' } catch { return false }
+}
+
+function markSeenHere(userId: string) {
+  try { localStorage.setItem(seenKey(userId), '1') } catch { /* private window: the profile still records it */ }
+}
+
 export function TermsUpdateNotice() {
   const userId = useSession().session?.user.id
   const profile = useProfile(userId)
@@ -18,15 +30,27 @@ export function TermsUpdateNotice() {
   const [busy, setBusy] = useState(false)
   const [hidden, setHidden] = useState(false)
 
-  if (hidden || !userId || !profile.data || profile.data.terms_version === TERMS_VERSION) return null
+  const current = profile.data?.terms_version === TERMS_VERSION
+  const seen = Boolean(userId) && seenHere(userId!)
+
+  // Seen on this device but the profile never got it: save it quietly, without showing the notice.
+  useEffect(() => {
+    if (!userId || !profile.data || current || !seen) return
+    acceptTerms(userId)
+      .then(() => queryClient.invalidateQueries({ queryKey: ['profile', userId] }))
+      .catch(() => undefined)
+  }, [userId, profile.data, current, seen, queryClient])
+
+  if (hidden || seen || !userId || !profile.data || current) return null
 
   async function dismiss() {
     setBusy(true)
+    markSeenHere(userId!)
     try {
       await acceptTerms(userId!)
       await queryClient.invalidateQueries({ queryKey: ['profile', userId] })
     } catch {
-      // Not saved: hide it for now; it shows again next time.
+      // Not saved: this device remembers Got it, and the next visit saves it quietly.
     } finally {
       setHidden(true)
       setBusy(false)
