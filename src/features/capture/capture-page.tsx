@@ -677,7 +677,7 @@ export function CapturePage() {
           <h1 id="drafts-title" className="mb-4 scroll-mt-4 text-2xl font-bold text-[var(--color-text-primary)]">Your post</h1>
           {leaveDialog}
           {errorBanner}
-          {posts.length > 1 && platformTabs(false)}
+          {/* Only what goes to LinkedIn (owner, 30 Nov 2026): no platform chips, angles, comment editor or new idea here. */}
           <Card>
             <ApprovedConfirmation
               key={active.id}

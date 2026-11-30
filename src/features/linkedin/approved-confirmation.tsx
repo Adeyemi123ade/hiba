@@ -52,7 +52,6 @@ export function ApprovedConfirmation({
   const { busy: connecting, error: connectError, connect } = useConnectAction(`/dashboard/capture?idea=${ideaId}`)
   const comments = useQuery({ queryKey: ['comments', postId], queryFn: () => fetchComments(postId), enabled: followUps, retry: 1 })
   const [imageUrls, setImageUrls] = useState<(string | null)[]>([])
-  const [picking, setPicking] = useState(false)
   const [when, setWhen] = useState(() => toLocalInput(suggestedTime()))
   const [busy, setBusy] = useState<'publish' | 'schedule' | null>(null)
   const [slow, setSlow] = useState(false)
@@ -107,7 +106,6 @@ export function ApprovedConfirmation({
     setError(null)
     try {
       onScheduleChange(await schedulePost(postId, at!))
-      setPicking(false)
     } catch (e) {
       setError(SCHEDULE_ERROR_TEXT[e instanceof ScheduleError ? e.code : 'unknown'])
     } finally {
@@ -185,20 +183,6 @@ export function ApprovedConfirmation({
             <button type="button" className={outlineBtn} onClick={onBackToEdit}><Pencil size={16} aria-hidden="true" /> Back to edit</button>
           </div>
         </>
-      ) : picking ? (
-        <div className="mt-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-3">
-          <label htmlFor={`when-${postId}`} className="block text-sm font-semibold text-[var(--color-text-primary)]">When should Hiba post it?</label>
-          <input id={`when-${postId}`} type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + 5 * 60_000))}
-            onChange={(e) => { setWhen(e.target.value); setError(null) }}
-            className="mt-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-cream)] px-2 py-1.5 text-sm" />
-          <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">In your time zone ({timeZoneName()}). Hiba posts it then, even if you are offline.</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" className={primaryBtn} onClick={schedule} disabled={busy !== null}>
-              {busy === 'schedule' ? <><Loader2 size={16} className="animate-spin" aria-hidden="true" /> Scheduling...</> : 'Schedule it'}
-            </button>
-            <button type="button" className={outlineBtn} onClick={() => { setPicking(false); setError(null) }} disabled={busy !== null}>Not now</button>
-          </div>
-        </div>
       ) : connection.isLoading ? (
         <p className="mt-4 text-sm text-[var(--color-text-secondary)]">Checking your LinkedIn connection...</p>
       ) : connection.isError ? (
@@ -218,18 +202,32 @@ export function ApprovedConfirmation({
           {connectError && <p role="alert" className="w-full text-sm text-[var(--color-error)]">{LINKEDIN_ERROR_TEXT[connectError]}</p>}
         </div>
       ) : (
-        <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <button type="button" className={outlineBtn} onClick={() => { setPicking(true); setError(null) }} disabled={busy !== null}>
-            <CalendarClock size={16} aria-hidden="true" /> Schedule
-          </button>
-          <button type="button" className={primaryBtn} onClick={publish} disabled={busy !== null}>
-            {busy === 'publish' ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Send size={16} aria-hidden="true" />}
-            {busy === 'publish' ? 'Posting...' : 'Publish now'}
-          </button>
-          <button type="button" className={outlineBtn} onClick={onBackToEdit} disabled={busy !== null}>
-            <Pencil size={16} aria-hidden="true" /> Back to edit
-          </button>
-        </div>
+        <>
+          {/* The date picker is in plain sight, large, on a light green panel (owner, 30 Nov 2026). */}
+          <div className="mt-4 rounded-[var(--radius-md)] border-2 border-[var(--color-primary-light)] bg-[var(--color-primary-soft)]/70 p-4">
+            <label htmlFor={`when-${postId}`} className="flex items-center gap-2 text-base font-semibold text-[var(--color-ink)]">
+              <CalendarClock size={20} aria-hidden="true" /> Schedule: when should it go out?
+            </label>
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+              <input id={`when-${postId}`} type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + 5 * 60_000))}
+                onChange={(e) => { setWhen(e.target.value); setError(null) }}
+                className="h-12 w-full flex-1 rounded-[var(--radius-sm)] border-2 border-[var(--color-primary)] bg-white px-3 text-base font-medium text-[var(--color-text-primary)]" />
+              <button type="button" className={`${outlineBtn} h-12 border-2 px-6 text-base`} onClick={schedule} disabled={busy !== null}>
+                {busy === 'schedule' ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> Scheduling...</> : <><CalendarClock size={18} aria-hidden="true" /> Schedule</>}
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">In your time zone ({timeZoneName()}). Hiba posts it then, even if you are offline.</p>
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <button type="button" className={`${primaryBtn} h-12 text-base`} onClick={publish} disabled={busy !== null}>
+              {busy === 'publish' ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
+              {busy === 'publish' ? 'Posting...' : 'Publish now'}
+            </button>
+            <button type="button" className={`${outlineBtn} h-12 text-base`} onClick={onBackToEdit} disabled={busy !== null}>
+              <Pencil size={18} aria-hidden="true" /> Back to edit
+            </button>
+          </div>
+        </>
       )}
 
       {busy === 'publish' && slow && <p role="status" className="mt-2 text-xs text-[var(--color-text-secondary)]">Still waiting for LinkedIn. Please keep this page open.</p>}
