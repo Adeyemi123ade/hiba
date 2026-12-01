@@ -67,8 +67,17 @@ export async function setNewPassword(password: string) {
   if (error) throw error
 }
 
+/**
+ * Signs out on this device only. Supabase's default scope is "global", which also ended
+ * the session on the person's phone and every other device (HPD-180).
+ */
 export async function signOutUser() {
-  await supabase.auth.signOut()
+  await supabase.auth.signOut({ scope: 'local' })
+}
+
+/** Ends every session on every device. Only for a password change. */
+export async function signOutEverywhere() {
+  await supabase.auth.signOut({ scope: 'global' })
 }
 
 export async function signInWithPassword(email: string, password: string) {

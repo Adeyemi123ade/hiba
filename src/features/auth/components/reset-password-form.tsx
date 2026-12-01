@@ -3,7 +3,7 @@ import { validatePassword } from '@/lib/password'
 import {
   requestPasswordReset,
   setNewPassword,
-  signOutUser,
+  signOutEverywhere,
   verifyRecoveryCode,
 } from '@/features/auth/api/auth-service'
 import { friendlyAuthError } from '@/features/auth/api/auth-errors'
@@ -49,7 +49,8 @@ export function ResetPasswordForm({ email, onDone, onChangeEmail, onBackToSignIn
         setCodeAccepted(true)
       }
       await setNewPassword(password)
-      await signOutUser()
+      // A new password signs out every device, in case someone else had the old one.
+      await signOutEverywhere()
       onDone()
     } catch (err) {
       setError(friendlyAuthError(err, 'Could not reset the password. Check the code and try again.'))
