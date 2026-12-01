@@ -134,6 +134,18 @@ describe('who may run the publisher', () => {
   })
 })
 
+describe('the heartbeat the admin page and daily email check (HPD-183)', () => {
+  it('every run reports that it ran, with what it did', async () => {
+    expect((await run()).status).toBe(200)
+    expect(rpcs).toContainEqual({ name: 'record_heartbeat', args: { p_name: 'publisher', p_detail: { posts: 0, comments: 0 } } })
+  })
+
+  it('a refused request does not count as a run', async () => {
+    await run({ method: 'POST' })
+    expect(rpcs.map((r) => r.name)).not.toContain('record_heartbeat')
+  })
+})
+
 describe('publishing a scheduled post', () => {
   it('posts the text once as the owner, marks it published and queues its comments', async () => {
     state.posts = [post()]

@@ -3,5 +3,6 @@ Allow: /
 Disallow: /dashboard/
 Disallow: /onboarding
 Disallow: /auth/
+Disallow: /admin
 
 Sitemap: https://hiba-neon.vercel.app/sitemap.xml

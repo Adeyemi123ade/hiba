@@ -1,6 +1,7 @@
 import { Navigate, Outlet } from 'react-router-dom'
 import { useSession } from '@/features/auth/use-session'
 import { useProfile } from '@/features/onboarding/use-profile'
+import { useAccountPaused } from '@/features/auth/use-account-paused'
 import { Button } from '@/components/ui/button'
 
 function FullScreenMessage({ children }: { children: React.ReactNode }) {
@@ -14,6 +15,7 @@ function FullScreenMessage({ children }: { children: React.ReactNode }) {
 // Client-side guard for UX only. Real protection is Row Level Security on the database.
 export function RequireAuth() {
   const { session, isLoading } = useSession()
+  useAccountPaused(session?.user.id)
   if (isLoading) return <FullScreenMessage>Loading…</FullScreenMessage>
   if (!session) return <Navigate to="/auth" replace />
   return <Outlet />

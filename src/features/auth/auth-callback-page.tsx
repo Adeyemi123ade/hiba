@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { signOutUser } from '@/features/auth/api/auth-service'
+import { ACCOUNT_PAUSED } from '@/features/auth/api/auth-errors'
 
 /** An error Supabase sent back in the address (query or #fragment), in plain words. */
 function errorFromAddress(): string | null {
@@ -10,6 +11,7 @@ function errorFromAddress(): string | null {
   const code = params.get('error') ?? hash.get('error')
   if (!code) return null
   const detail = (params.get('error_description') ?? hash.get('error_description') ?? '').replace(/\+/g, ' ')
+  if (/banned/i.test(detail)) return ACCOUNT_PAUSED
   if (/expired|invalid/i.test(detail)) return 'That sign-in link has expired or was already used. Please sign in again.'
   if (code === 'access_denied') return 'Google sign-in was cancelled. You can try again or use your email and password.'
   return 'Sign-in did not complete. Please try again.'

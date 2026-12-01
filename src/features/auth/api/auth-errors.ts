@@ -8,6 +8,9 @@ interface AuthLikeError {
 /** An error whose message was written for the person to read. Only these are shown as they are. */
 export class FriendlyError extends Error {}
 
+/** What a suspended person sees on the sign-in page (owner decision, 2 Dec 2026, HPD-184). */
+export const ACCOUNT_PAUSED = 'This account is paused. Contact support.'
+
 /** Turns auth errors into short, plain messages. Technical messages are never shown. */
 export function friendlyAuthError(err: unknown, fallback: string): string {
   const e = (err ?? {}) as AuthLikeError
@@ -20,6 +23,8 @@ export function friendlyAuthError(err: unknown, fallback: string): string {
   }
 
   switch (e.code) {
+    case 'user_banned':
+      return ACCOUNT_PAUSED
     case 'over_email_send_rate_limit':
     case 'over_request_rate_limit':
       return 'Too many attempts. Please wait a minute and try again.'

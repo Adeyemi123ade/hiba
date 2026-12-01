@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { CalendarDays, FileText, Home, Images, LogOut, Mic, Settings } from 'lucide-react'
+import { CalendarDays, FileText, Home, Images, LogOut, Mic, Settings, ShieldCheck } from 'lucide-react'
 import { clsx } from 'clsx'
 import { signOutUser } from '@/features/auth/api/auth-service'
 import { useOnline } from '@/features/onboarding/use-online'
@@ -8,6 +8,8 @@ import { Banner } from '@/components/ui/banner'
 import { TermsUpdateNotice } from '@/features/legal/terms-update-notice'
 import { NotificationBell } from '@/features/notifications/notification-bell'
 import { SuccessMessages } from '@/components/ui/success-message'
+import { useSession } from '@/features/auth/use-session'
+import { useIsAdmin } from '@/features/admin/admin-api'
 
 const NAV = [
   { to: '/dashboard/home', label: 'Home', icon: Home },
@@ -31,6 +33,9 @@ export function DashboardLayout() {
   const online = useOnline()
   const navigate = useNavigate()
   const [signingOut, setSigningOut] = useState(false)
+  // Only admins see the Admin link (HPD-184); for everyone else nothing changes.
+  const { session } = useSession()
+  const { data: isAdmin } = useIsAdmin(session?.user.id)
 
   async function signOut() {
     setSigningOut(true)
@@ -54,6 +59,11 @@ export function DashboardLayout() {
               <Icon size={18} aria-hidden="true" /> {label}
             </NavLink>
           ))}
+          {isAdmin && (
+            <NavLink to="/admin" className={linkClass}>
+              <ShieldCheck size={18} aria-hidden="true" /> Admin
+            </NavLink>
+          )}
         </nav>
         <button
           type="button"
@@ -70,6 +80,7 @@ export function DashboardLayout() {
           <span className="text-lg font-bold text-[var(--color-ink)]">Hiba</span>
           <div className="flex items-center gap-3">
             <NotificationBell where="header" />
+            {isAdmin && <NavLink to="/admin" className="text-sm font-medium text-[var(--color-primary-dark)]">Admin</NavLink>}
             <button type="button" onClick={signOut} disabled={signingOut} className="text-sm text-[var(--color-text-secondary)]">
               {signingOut ? 'Signing out...' : 'Sign out'}
             </button>

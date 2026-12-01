@@ -23,3 +23,11 @@ verify_jwt = false
 
 [functions.send-my-data]
 verify_jwt = true
+
+# Admin page: suspend and reactivate (HPD-184). Needs the admin's login; the database checks the role.
+[functions.admin]
+verify_jwt = true
+
+# Called once a day by the database (pg_cron), not by a person. Needs the PUBLISHER_SECRET value.
+[functions.daily-report]
+verify_jwt = false

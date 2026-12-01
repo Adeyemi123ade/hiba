@@ -15,6 +15,8 @@ import { LibraryPage } from '@/features/library/library-page'
 import { ImagesPage } from '@/features/images/images-page'
 import { LinkedInCallbackPage } from '@/features/linkedin/linkedin-callback-page'
 import { SettingsPage } from '@/features/settings/settings-page'
+import { AdminPage } from '@/features/admin/admin-page'
+import { RequireAdmin } from '@/features/admin/require-admin'
 
 // Route map — Front-end Architecture, section 2 (Routing Structure).
 export const router = createBrowserRouter([
@@ -27,6 +29,8 @@ export const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [
       { path: '/onboarding', element: <OnboardingPage /> },
+      // Admins only (HPD-184). The database refuses every admin read and action from anyone else.
+      { element: <RequireAdmin />, children: [{ path: '/admin', element: <AdminPage /> }] },
       {
         element: <RequireOnboarded />,
         children: [
