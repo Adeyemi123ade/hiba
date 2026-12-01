@@ -1,0 +1,55 @@
+# Browser tests on every pull request and every push to main (HPD-185).
+# 1. With the stand-in Supabase: always. No accounts or keys needed.
+# 2. Against the STAGING Supabase project: only when its settings are saved as repository secrets
+#    (E2E_SUPABASE_URL, E2E_SUPABASE_ANON_KEY, E2E_SUPABASE_SERVICE_ROLE_KEY). Never production.
+name: Browser tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Type check the browser tests
+        run: npx tsc -p tsconfig.e2e.json
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests with the stand-in Supabase
+        run: npm run test:e2e
+      - name: Full journey against staging
+        env:
+          E2E_SUPABASE_URL: ${{ secrets.E2E_SUPABASE_URL }}
+          E2E_SUPABASE_ANON_KEY: ${{ secrets.E2E_SUPABASE_ANON_KEY }}
+          E2E_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.E2E_SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          if [ -z "$E2E_SUPABASE_URL" ] || [ -z "$E2E_SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "Staging secrets are not set yet: skipping the staging journey."
+            exit 0
+          fi
+          npx playwright test e2e/journey.staging.spec.ts --project=desktop
+      - name: Keep screenshots and traces of failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
