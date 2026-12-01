@@ -9,6 +9,7 @@ import { GoogleSignInButton } from '@/features/auth/components/google-signin-but
 import { resendRegistrationOtp } from '@/features/auth/api/auth-service'
 import { authLink } from '@/features/auth/components/auth-ui'
 import { useSession } from '@/features/auth/use-session'
+import { takeSignInNotice } from '@/features/auth/sign-in-notice'
 
 type Mode = 'register' | 'login' | 'otp' | 'forgot' | 'reset'
 
@@ -31,7 +32,7 @@ export function AuthPage() {
   const arrivedWith = (useLocation().state as { notice?: unknown } | null)?.notice
   const [mode, setMode] = useState<Mode>('register')
   const [email, setEmail] = useState('')
-  const [notice, setNotice] = useState<string | null>(typeof arrivedWith === 'string' ? arrivedWith : null)
+  const [notice, setNotice] = useState<string | null>(() => takeSignInNotice() ?? (typeof arrivedWith === 'string' ? arrivedWith : null))
   // Signing out may open this page a moment before the message arrives, so pick it up then too.
   useEffect(() => {
     if (typeof arrivedWith === 'string') setNotice(arrivedWith)

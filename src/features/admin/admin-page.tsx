@@ -7,7 +7,7 @@ import { Modal } from '@/components/ui/modal'
 import {
   PAGE_SIZE, useAuditLog, useErrors, useOverview, useSetSuspended, useUsers, type AdminUser, type Overview,
 } from '@/features/admin/admin-api'
-import { STATUS_ORDER, ago, eventLabel, publisherState, statusLabel, successRate } from '@/features/admin/admin-format'
+import { STATUS_ORDER, ago, eventLabel, lastThirtyDays, publisherState, statusLabel, successRate } from '@/features/admin/admin-format'
 
 /**
  * Hiba admin (HPD-183, HPD-184). Admins only: the route checks the role, and every number comes
@@ -119,7 +119,7 @@ function HealthCard({ health }: { health: Overview['health'] }) {
         <span id="admin-health">System health</span>
       </SectionTitle>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-        <Stat label="Scheduled publisher" value={<span className="text-sm">{publisher.text}</span>} tone={publisher.ok ? 'good' : 'bad'} />
+        <Stat label="Scheduled publisher" value={<span className="block text-sm leading-snug">{publisher.text}</span>} tone={publisher.ok ? 'good' : 'bad'} />
         <Stat label="Posts over 10 min late" value={health.overdue_posts} tone={health.overdue_posts ? 'bad' : 'plain'} />
         <Stat label="App errors (24 h)" value={health.errors_24h} tone={health.errors_24h ? 'bad' : 'plain'} />
         <Stat label="Publishing failures (24 h)" value={health.publish_failures_24h} tone={health.publish_failures_24h ? 'bad' : 'plain'} />
@@ -131,15 +131,18 @@ function HealthCard({ health }: { health: Overview['health'] }) {
 
 function SignupBars({ days }: { days: { day: string; count: number }[] }) {
   if (days.length === 0) return <p className="mt-4 text-sm text-[var(--color-text-secondary)]">No sign-ups in the last 30 days.</p>
-  const max = Math.max(...days.map((d) => d.count))
+  const series = lastThirtyDays(days)
+  const max = Math.max(1, ...series.map((d) => d.count))
   return (
     <figure className="mt-4">
       <figcaption className="mb-2 text-xs text-[var(--color-text-secondary)]">Sign-ups per day, last 30 days</figcaption>
-      <ol className="flex h-20 items-end gap-1" aria-label="Sign-ups per day">
-        {days.map((d) => (
-          <li key={d.day} className="flex-1" title={`${d.day}: ${d.count}`}>
+      <ol className="flex h-20 items-end gap-0.5 border-b border-[var(--color-border)]" aria-label="Sign-ups per day">
+        {series.map((d) => (
+          <li key={d.day} className="flex h-full flex-1 items-end" title={`${d.day}: ${d.count}`}>
             <span className="sr-only">{d.day}: {d.count}</span>
-            <span aria-hidden="true" className="block rounded-t-sm bg-[var(--color-primary)]" style={{ height: `${Math.max(8, (d.count / max) * 100)}%` }} />
+            {d.count > 0 && (
+              <span aria-hidden="true" className="block w-full rounded-t-sm bg-[var(--color-primary)]" style={{ height: `${Math.max(8, (d.count / max) * 100)}%` }} />
+            )}
           </li>
         ))}
       </ol>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ago, eventLabel, publisherState, successRate } from './admin-format'
+import { ago, eventLabel, lastThirtyDays, publisherState, successRate } from './admin-format'
 import { describe as describeError } from '@/lib/report-error'
 
 const NOW = Date.parse('2026-12-02T10:00:00Z')
@@ -39,5 +39,14 @@ describe('browser error reports leave personal details out', () => {
   })
   it('keeps it short', () => {
     expect(describeError('word '.repeat(150))).toHaveLength(500)
+  })
+})
+
+describe('sign-up chart', () => {
+  it('always shows 30 days, with empty days at 0', () => {
+    const series = lastThirtyDays([{ day: '2026-12-01', count: 2 }], NOW)
+    expect(series).toHaveLength(30)
+    expect(series[29]).toEqual({ day: '2026-12-02', count: 0 })
+    expect(series[28]).toEqual({ day: '2026-12-01', count: 2 })
   })
 })

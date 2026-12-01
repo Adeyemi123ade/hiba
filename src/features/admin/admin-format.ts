@@ -47,3 +47,12 @@ const STATUS_LABELS: Record<string, string> = {
   published: 'Published', failed: 'Failed', archived: 'Archived',
 }
 export const statusLabel = (status: string) => STATUS_LABELS[status] ?? status
+
+/** Every one of the last 30 days (UTC), oldest first, with 0 for days without sign-ups. */
+export function lastThirtyDays(days: { day: string; count: number }[], now = Date.now()): { day: string; count: number }[] {
+  const counts = new Map(days.map((d) => [d.day, d.count]))
+  return Array.from({ length: 30 }, (_, i) => {
+    const day = new Date(now - (29 - i) * 86_400_000).toISOString().slice(0, 10)
+    return { day, count: counts.get(day) ?? 0 }
+  })
+}
