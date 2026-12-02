@@ -29,3 +29,7 @@ dist-ssr
 !.env.example
 *.pem
 supabase/.temp
+
+# Playwright browser tests
+test-results/
+playwright-report/
