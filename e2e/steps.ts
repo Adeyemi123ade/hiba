@@ -14,19 +14,30 @@ export async function completeOnboarding(page: Page) {
   await expect(page).toHaveURL(/\/onboarding/)
   await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: /build your profile/i }).click()
+  const review = page.getByRole('heading', { name: 'Check your answers' })
+  // "Step N of 12" in the header. Each pass waits for it to change, so a step is never read while the
+  // previous one is still on screen (slow machines showed the old step's buttons for a moment).
+  const stepNumber = page.getByRole('banner').locator('strong')
   for (let step = 0; step < 15; step++) {
-    if (await page.getByRole('heading', { name: 'Check your answers' }).isVisible()) break
+    if (await review.isVisible()) break
     const form = page.locator('form')
     await expect(form.getByRole('heading', { level: 1 })).toBeVisible()
-    if (await form.getByRole('button', { name: 'Skip for now' }).isVisible()) {
-      await form.getByRole('button', { name: 'Skip for now' }).click()
-      continue
+    const current = (await stepNumber.textContent())?.trim() ?? ''
+    const skip = form.getByRole('button', { name: 'Skip for now' })
+    if (await skip.isVisible()) {
+      await skip.click()
+    } else {
+      const text = form.locator('input[type="text"], input:not([type]), textarea').first()
+      const choice = form.getByRole('group').getByRole('button', { pressed: false }).first()
+      if (await choice.isVisible().catch(() => false)) await choice.click()
+      else if (await text.isVisible().catch(() => false)) await text.fill('Jo')
+      await form.getByRole('button', { name: /continue|review my answers/i }).click()
     }
-    const text = form.locator('input[type="text"], input:not([type]), textarea').first()
-    const choice = form.getByRole('group').getByRole('button', { pressed: false }).first()
-    if (await choice.isVisible().catch(() => false)) await choice.click()
-    else if (await text.isVisible().catch(() => false)) await text.fill('Jo')
-    await form.getByRole('button', { name: /continue|review my answers/i }).click()
+    // Wait until the next step (or the review screen) is showing.
+    await expect(async () => {
+      if (await review.isVisible()) return
+      expect((await stepNumber.textContent())?.trim()).not.toBe(current)
+    }).toPass({ timeout: 10_000 })
   }
   await page.getByRole('button', { name: 'Looks good, build my workspace' }).click()
   await expect(page.getByRole('heading', { name: 'Everything is ready.' })).toBeVisible({ timeout: 30_000 })
