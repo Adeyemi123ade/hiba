@@ -478,7 +478,10 @@ Deno.serve(async (req) => {
 
   const summary = { posts: 0, comments: 0 }
   const { data: posts, error: postsError } = await db.rpc('claim_due_posts', { max_posts: POSTS_PER_RUN })
-  if (postsError) console.error('Claiming posts failed', postsError.message)
+  if (postsError) {
+    console.error('Claiming posts failed', postsError.message)
+    await logError(db, 'publisher:claim-posts', postsError.message)
+  }
   // deno-lint-ignore no-explicit-any
   await inParallel((posts ?? []) as any[], POST_PARALLEL, async (post) => {
     // Out of time for this run (big videos take a while): hand the post back for the next run.
@@ -493,11 +496,15 @@ Deno.serve(async (req) => {
     } catch (e) {
       // Unexpected error after the claim: leave it claimed; the stale check reports it safely.
       console.error('Publishing post crashed', post.id, e instanceof Error ? e.message : e)
+      await logError(db, 'publisher:post', e instanceof Error ? e.message : String(e), post.user_id)
     }
   })
 
   const { data: comments, error: commentsError } = await db.rpc('claim_due_comments', { max_comments: COMMENTS_PER_RUN })
-  if (commentsError) console.error('Claiming comments failed', commentsError.message)
+  if (commentsError) {
+    console.error('Claiming comments failed', commentsError.message)
+    await logError(db, 'publisher:claim-comments', commentsError.message)
+  }
   // Each claimed comment belongs to a different post (the claim never takes two of one post).
   // deno-lint-ignore no-explicit-any
   await inParallel((comments ?? []) as any[], COMMENT_PARALLEL, async (comment) => {
@@ -506,10 +513,22 @@ Deno.serve(async (req) => {
       summary.comments++
     } catch (e) {
       console.error('Publishing comment crashed', comment.id, e instanceof Error ? e.message : e)
+      await logError(db, 'publisher:comment', e instanceof Error ? e.message : String(e), comment.user_id)
     }
   })
+  // The heartbeat: the admin page and the daily email check that this keeps happening (HPD-183).
+  const { error: beatError } = await db.rpc('record_heartbeat', { p_name: 'publisher', p_detail: summary })
+  if (beatError) console.error('Heartbeat failed', beatError.message)
   return json(200, summary)
 })
+
+/** Records a failure for the admin page. Never post text or tokens. Best effort. */
+async function logError(db: Db, area: string, message: string, userId?: string) {
+  const { error } = await db.from('app_errors').insert({
+    source: 'publisher', area, message: String(message).slice(0, 500), user_id: userId ?? null,
+  })
+  if (error) console.error('Logging error failed', error.message)
+}
 
 /** Posts or comments claimed long ago and never finished: say so, never post them again by surprise. */
 async function failStaleClaims(db: Db) {

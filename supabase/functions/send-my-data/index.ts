@@ -88,7 +88,7 @@ export function emailBody(name: string, link: string, expires: Date) {
   return { subject: 'Your Hiba data', text, html }
 }
 
-Deno.serve(async (req) => withOrigin(await handle(req), req.headers.get('origin')))
+Deno.serve(async (req) => withOrigin(await safely(req, 'send-my-data', () => handle(req)), req.headers.get('origin')))
 
 async function handle(req: Request): Promise<Response> {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
@@ -205,4 +205,37 @@ async function removeExpired(admin: any) {
     if (error) return
     await admin.from('data_exports').update({ removed_at: new Date().toISOString() }).in('id', rows.map((r) => r.id))
   } catch { /* next time */ }
+}
+
+// ---------- failures reach the admin page (HPD-183) ----------
+// A server error is recorded in app_errors, as the caller, through report_app_error(): the area and
+// the error code only. Never post text, tokens or other personal content. Best effort.
+async function reportServerError(req: Request, area: string, res: Response | null, err?: unknown) {
+  try {
+    const url = Deno.env.get('SUPABASE_URL')
+    const anon = Deno.env.get('SUPABASE_ANON_KEY')
+    if (!url || !anon) return
+    let code = err ? (err instanceof Error ? err.message : String(err)) : `status ${res?.status}`
+    if (res && !err) {
+      try { code = String(((await res.clone().json()) as { error?: unknown }).error ?? code) } catch { /* not JSON */ }
+    }
+    const auth = req.headers.get('Authorization')
+    const db = createClient(url, anon, { global: { headers: auth ? { Authorization: auth } : {} }, auth: { persistSession: false } })
+    await db.rpc('report_app_error', { p_source: 'function', p_area: area, p_message: `${code}`.slice(0, 300) })
+  } catch (e) {
+    console.error('Reporting the error failed', e instanceof Error ? e.message : e)
+  }
+}
+
+async function safely(req: Request, area: string, run: () => Promise<Response>): Promise<Response> {
+  let res: Response
+  try {
+    res = await run()
+  } catch (e) {
+    console.error(`${area} crashed`, e instanceof Error ? e.message : e)
+    await reportServerError(req, area, null, e)
+    return new Response(JSON.stringify({ error: 'server_error' }), { status: 500, headers: { 'Content-Type': 'application/json' } })
+  }
+  if (res.status >= 500) await reportServerError(req, area, res)
+  return res
 }

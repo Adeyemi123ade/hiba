@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react'
+import { reportError } from '@/lib/report-error'
 
 function ErrorScreen({ title, message }: { title: string; message: string }) {
   return (
@@ -18,6 +19,10 @@ export class AppErrorBoundary extends Component<{ children: ReactNode }, { error
 
   static getDerivedStateFromError(error: Error) {
     return { error }
+  }
+
+  componentDidCatch(error: Error) {
+    reportError('screen', error)
   }
 
   render() {
