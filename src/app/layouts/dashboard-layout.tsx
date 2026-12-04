@@ -81,9 +81,7 @@ export function DashboardLayout() {
           <div className="flex items-center gap-3">
             <NotificationBell where="header" />
             {isAdmin && <NavLink to="/admin" className="text-sm font-medium text-[var(--color-primary-dark)]">Admin</NavLink>}
-            <button type="button" onClick={signOut} disabled={signingOut} className="text-sm text-[var(--color-text-secondary)]">
-              {signingOut ? 'Signing out...' : 'Sign out'}
-            </button>
+            {/* Sign out on phones is in Settings (owner, 5 Dec 2026, HPD-190). */}
           </div>
         </header>
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24 pt-6 lg:pb-10">

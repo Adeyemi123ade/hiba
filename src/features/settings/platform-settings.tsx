@@ -10,7 +10,7 @@ import { PlatformLogo } from '@/components/ui/platform-logo'
 
 /**
  * Owner decision (21 Nov 2026): drafts are written for LinkedIn only unless the person chooses more.
- * This sets which platforms are ticked when they make posts. They can still change the ticks each time.
+ * This is the only place to choose them: the capture screen shows these and has no ticks of its own (HPD-187).
  */
 export function PlatformSettings() {
   const { session } = useSession()
@@ -39,8 +39,7 @@ export function PlatformSettings() {
     <Card>
       <h3 className="text-lg font-semibold text-[var(--color-text-primary)]">Platforms to write for</h3>
       <p className="text-sm text-[var(--color-text-secondary)]">
-        When you make posts, Hiba writes only for the platforms ticked here. You can still change the ticks each time,
-        and add another platform to an idea later.
+        Hiba writes your posts only for the platforms ticked here. Tick another one to start writing for it too.
       </p>
       <fieldset className="mt-3" disabled={!online || saved.isLoading || state === 'saving'}>
         <legend className="sr-only">Platforms to write for</legend>

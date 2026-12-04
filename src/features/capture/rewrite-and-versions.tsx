@@ -132,10 +132,10 @@ export function VersionHistory({ post, readOnly, onUse }: {
   const [previewId, setPreviewId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Read straight away, so the control only appears when there is something to go back to (HPD-188).
   const versions = useQuery({
     queryKey: ['versions', post.id],
     queryFn: () => fetchVersions(post.id),
-    enabled: open,
   })
 
   useEffect(() => {
@@ -160,6 +160,9 @@ export function VersionHistory({ post, readOnly, onUse }: {
     }
   }
 
+  // A first draft has no earlier version: say nothing about versions until another one exists.
+  if (total < 2) return null
+
   return (
     <div className="mt-4 border-t border-[var(--color-border)] pt-3">
       <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
@@ -169,16 +172,6 @@ export function VersionHistory({ post, readOnly, onUse }: {
 
       {open && (
         <div className="mt-2">
-          {versions.isLoading && <p className="text-sm text-[var(--color-text-secondary)]">Loading versions...</p>}
-          {versions.isError && (
-            <p role="alert" className="text-sm text-[var(--color-error)]">
-              We could not load earlier versions.{' '}
-              <button type="button" className="font-semibold underline" onClick={() => versions.refetch()}>Try again</button>
-            </p>
-          )}
-          {versions.isSuccess && total === 0 && (
-            <p className="text-sm text-[var(--color-text-secondary)]">No earlier versions yet. Each time you use "Write it again", the previous text is kept here.</p>
-          )}
           {versions.isSuccess && total > 0 && (
             <ol className="flex flex-col gap-2">
               {list.map((v, i) => {

@@ -5,6 +5,7 @@ import { NameSettings } from '@/features/settings/name-settings'
 import { VoiceSettings } from '@/features/settings/voice-settings'
 import { PlatformSettings } from '@/features/settings/platform-settings'
 import { DeleteAccount } from '@/features/settings/delete-account'
+import { SignOutSettings } from '@/features/settings/sign-out-settings'
 import { DownloadData } from '@/features/settings/download-data'
 import { NotificationSettings } from '@/features/settings/notification-settings'
 import { PlatformLogo } from '@/components/ui/platform-logo'
@@ -69,6 +70,8 @@ export function SettingsPage() {
       <section id="settings-delete" aria-labelledby="delete-title" className="scroll-mt-4">
         <DeleteAccount />
       </section>
+
+      <SignOutSettings />
     </div>
   )
 }

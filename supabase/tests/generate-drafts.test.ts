@@ -259,6 +259,21 @@ describe('follow-up comments', () => {
       .toContain('it opens the same way as another comment ("the truth")')
   })
 
+  it('adding more comments (HPD-189): the existing ones are context, and copies are caught', () => {
+    const existing = ['The truth is simple: write it down.', 'Two people can read the same line and build different things.']
+    const { system, user } = buildCommentsPrompt(null, 'idea', prdPost, { count: 5, existing })
+    expect(user).toContain('Write exactly 5 MORE follow-up comments')
+    expect(user).toContain('(2) Two people can read the same line and build different things.')
+    expect(system).toContain('Reply with exactly 5 comments')
+    expect(buildCommentsPrompt(null, 'idea', prdPost, { count: 5 }).user).not.toContain('MORE')
+    const problems = commentProblems(
+      ['Two people can read the same line and build different things.', 'The truth is that nobody reads a PRD twice before building.'],
+      'The post', { others: existing },
+    )
+    expect(problems).toContain('comment 1 repeats a comment that is already there')
+    expect(problems).toContain('comment 2 opens the same way as another comment ("the truth")')
+  })
+
   it('writes comments as the author, from the shared brand core, with past change requests as content', () => {
     const profile = { preferred_name: 'Ada', onboarding: { craft: ['product-manager'], tone: ['friendly'] } }
     const voice = { stats: measureVoice([words(40, 'Short line.')]), description: null, examples: [] }

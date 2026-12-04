@@ -854,9 +854,14 @@ export function commentProblems(list: string[], postText: string, opts: { own?: 
     if (seen.has(o)) problems.push(`comments ${seen.get(o)! + 1} and ${i + 1} open the same way ("${o}"); open every comment differently`)
     else seen.set(o, i)
   })
-  for (const other of (opts.others ?? []).map(opening)) {
-    if (other && openings[0] === other) { problems.push(`it opens the same way as another comment ("${other}")`); break }
-  }
+  // Against the comments already under the post (a rewrite, or adding more): never the same opening or text.
+  const otherOpenings = new Set((opts.others ?? []).map(opening).filter(Boolean))
+  const otherTexts = new Set((opts.others ?? []).map((o) => lower(o).trim()))
+  list.forEach((c, i) => {
+    const label = list.length === 1 ? 'it' : `comment ${i + 1}`
+    if (otherTexts.has(lower(c).trim())) problems.push(`${label} repeats a comment that is already there`)
+    else if (openings[i] && otherOpenings.has(openings[i])) problems.push(`${label} opens the same way as another comment ("${openings[i]}")`)
+  })
   if (list.length >= 4) {
     const counts = list.map(countWords)
     if (Math.max(...counts) - Math.min(...counts) < 15) {
@@ -937,7 +942,7 @@ const commentTokens = (count: number) => 200 + count * 200
  */
 export function buildCommentsPrompt(
   profile: Record<string, unknown> | null, idea: string, post: string,
-  task: { count: number } | { rewrite: number; current: string; others: string[] },
+  task: { count: number; existing?: string[] } | { rewrite: number; current: string; others: string[] },
   voice?: Voice, feedback: string[] = [],
 ) {
   const a = (profile?.onboarding ?? {}) as Record<string, unknown>
@@ -1003,7 +1008,13 @@ export function buildCommentsPrompt(
           `Its current text:\n<current>\n${task.current}\n</current>`,
           task.others.length ? `The other comments, in order:\n<others>\n${task.others.map((o, i) => `(${i + 1}) ${o}`).join('\n\n')}\n</others>` : '',
         ].join('\n')
-      : `\nWrite exactly ${task.count} follow-up comments.`,
+      : task.existing?.length
+        ? [
+            `\nThese comments are already under the post, in order. Keep them; do not repeat, rephrase or answer them:`,
+            `<others>\n${task.existing.map((o, i) => `(${i + 1}) ${o}`).join('\n\n')}\n</others>`,
+            `Write exactly ${task.count} MORE follow-up comment${task.count === 1 ? '' : 's'} that continue the conversation after them. Each must add a thought none of them covers and open differently from all of them.`,
+          ].join('\n')
+        : `\nWrite exactly ${task.count} follow-up comments.`,
   ].join('\n')
   return { system, user }
 }
@@ -1145,8 +1156,8 @@ async function loadVoice(db: any, key: AiMeter, userId: string, profile: Record<
  * What this deployed copy can do. The app asks first (mode "info"), so an out-of-date copy on the
  * server is reported plainly instead of failing silently. Raise it when a feature the app needs is added.
  */
-const FUNCTION_VERSION = 4
-const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core']
+const FUNCTION_VERSION = 5
+const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add']
 
 /** What one request did, so its AI usage can be recorded after the answer is ready. */
 interface Run {
@@ -1189,6 +1200,8 @@ async function handle(req: Request, run: Run): Promise<Response> {
   let rewriteCommentId = ''
   let postId = ''
   let commentCount = COMMENTS_MIN
+  // HPD-189: add more comments after the existing ones instead of replacing them.
+  let addComments = false
   let requested: Platform[] | null = null
   try {
     const input = await req.json()
@@ -1201,7 +1214,9 @@ async function handle(req: Request, run: Run): Promise<Response> {
       wantComments = true
       postId = str(input?.postId, 64)
       commentCount = Number(input?.count ?? COMMENTS_MIN)
-      if (!Number.isInteger(commentCount) || commentCount < COMMENTS_MIN || commentCount > COMMENTS_MAX) return fail(400, 'bad_request')
+      addComments = input?.add === true
+      const least = addComments ? 1 : COMMENTS_MIN
+      if (!Number.isInteger(commentCount) || commentCount < least || commentCount > COMMENTS_MAX) return fail(400, 'bad_request')
     }
     if (input?.mode === 'comment') rewriteCommentId = str(input?.commentId, 64)
     if (input?.mode === 'comment' && !rewriteCommentId) return fail(400, 'bad_request')
@@ -1310,8 +1325,10 @@ async function handle(req: Request, run: Run): Promise<Response> {
       .select('id, post_id, position, body, included, status').eq('post_id', postId).order('position')
     if (allError) return fail(500, 'server_error')
     siblings = (all ?? []) as CommentRow[]
-    // Comments already on LinkedIn are history: never replaced or rewritten.
-    if (wantComments && siblings.some((c) => c.status === 'publishing' || c.status === 'published')) return fail(409, 'comments_posted')
+    // Comments already on LinkedIn are history: never replaced or rewritten. Adding more after them is fine.
+    if (wantComments && !addComments && siblings.some((c) => c.status === 'publishing' || c.status === 'published')) return fail(409, 'comments_posted')
+    // Adding never goes over the most a post can have.
+    if (addComments && siblings.length + commentCount > COMMENTS_MAX) return fail(400, 'bad_request')
     if (target && (target.status === 'publishing' || target.status === 'published')) return fail(409, 'comments_posted')
   }
 
@@ -1361,7 +1378,8 @@ async function handle(req: Request, run: Run): Promise<Response> {
       const comments = await listComments()
       return comments ? reply(200, { comments }) : fail(500, 'server_error')
     }
-    const prompt = buildCommentsPrompt(profile, idea.body, commentPost.body, { count: commentCount }, voice, feedback)
+    const existing = addComments ? siblings.map((c) => c.body) : []
+    const prompt = buildCommentsPrompt(profile, idea.body, commentPost.body, { count: commentCount, existing }, voice, feedback)
     const listOpts = { plainText: true, maxTokens: commentTokens(commentCount), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE }
     let answer = await askOpenAIDetailed(key, prompt.system, prompt.user, listOpts)
     let list = parseComments(answer.text ?? '')
@@ -1372,11 +1390,25 @@ async function handle(req: Request, run: Run): Promise<Response> {
       list = parseComments(answer.text ?? '')
     }
     if (!list) { key.error ||= 'The reply could not be read as comments'; return aiFail() }
-    const problems = [...commentProblems(list, commentPost.body, { own: ownWriting }), ...(list.length < commentCount ? [`you wrote ${list.length} comments instead of ${commentCount}`] : [])]
+    const checkOpts = { own: ownWriting, others: existing }
+    const problems = [...commentProblems(list, commentPost.body, checkOpts), ...(list.length < commentCount ? [`you wrote ${list.length} comments instead of ${commentCount}`] : [])]
     if (problems.length && timeLeft() > COMMENT_CALL_MS) {
       const retry = parseComments((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text ?? '')
-      const score = (l: string[]) => commentProblems(l, commentPost.body, { own: ownWriting }).length + Math.abs(commentCount - l.length)
+      const score = (l: string[]) => commentProblems(l, commentPost.body, checkOpts).length + Math.abs(commentCount - l.length)
       if (retry && score(retry) < score(list)) list = retry
+    }
+    if (addComments) {
+      // Never save a copy of a comment that is already there.
+      const had = new Set(existing.map((e) => e.toLowerCase().trim()))
+      list = list.filter((c) => !had.has(c.toLowerCase().trim()))
+      if (!list.length) { key.error = 'No new comments that differ from the existing ones'; return fail(502, 'ai_failed') }
+      const after = siblings.reduce((m, c) => Math.max(m, c.position), 0)
+      const { error: addError } = await db.from('post_comments').insert(
+        list.slice(0, commentCount).map((body, i) => ({ user_id: userId, post_id: commentPost.id, position: after + i + 1, body: body.slice(0, COMMENT_MAX_CHARS) })),
+      )
+      if (addError) return fail(500, 'server_error', `Saving the new comments failed: ${addError.message}`)
+      const comments = await listComments()
+      return comments ? reply(200, { comments }) : fail(500, 'server_error', 'Comments saved but could not be read back')
     }
     if (list.length < 3) { key.error = `Only ${list.length} usable comment(s); at least 3 are needed`; return fail(502, 'ai_failed') }
     // Replaces the post's earlier comments (the screen asks first when there are any).
