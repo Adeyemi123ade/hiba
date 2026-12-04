@@ -1,6 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { HOME, noteSignOut, rememberReturnTo, safeReturnPath, takeReturnTo } from './return-to'
 
+// The test machine's Node may have no sessionStorage (it is a browser feature): use a small one in memory.
+const memory = new Map<string, string>()
+vi.stubGlobal('sessionStorage', {
+  getItem: (k: string) => memory.get(k) ?? null,
+  setItem: (k: string, v: string) => void memory.set(k, String(v)),
+  removeItem: (k: string) => void memory.delete(k),
+  clear: () => memory.clear(),
+})
+
 describe('return to the page after signing in (HPD-186)', () => {
   beforeEach(() => sessionStorage.clear())
 
