@@ -1,10 +1,13 @@
-import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ExternalLink } from 'lucide-react'
+import { TrendingUp } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import { fetchActivity } from '@/features/dashboard/activity-service'
+import { CardIcon } from '@/features/dashboard/dashboard-cards'
 
-/** Real numbers from the person's own posting with Hiba. No sample or example figures. */
+/**
+ * Real numbers from the person's own posting with Hiba. No sample or example figures.
+ * The last published post has its own card on Home (HPD-191).
+ */
 export function ActivityCard({ userId }: { userId: string | undefined }) {
   const activity = useQuery({ queryKey: ['activity', userId], queryFn: fetchActivity, enabled: Boolean(userId), staleTime: 60_000 })
   const a = activity.data
@@ -13,7 +16,9 @@ export function ActivityCard({ userId }: { userId: string | undefined }) {
 
   return (
     <Card>
-      <h2 className="mb-3 text-lg font-semibold text-[var(--color-text-primary)]">Your posting</h2>
+      <h2 className="mb-3 flex items-center gap-3 text-lg font-semibold text-[var(--color-text-primary)]">
+        <CardIcon icon={TrendingUp} /> Your posting analytics
+      </h2>
       {activity.isLoading && <div className="h-24 animate-pulse rounded-[var(--radius-md)] bg-[var(--color-border)]" role="status" aria-label="Loading your numbers" />}
       {activity.isError && (
         <p role="alert" className="text-sm text-[var(--color-error)]">
@@ -53,21 +58,7 @@ export function ActivityCard({ userId }: { userId: string | undefined }) {
             </ol>
           </figure>
 
-          <p className="mt-3 text-sm text-[var(--color-text-secondary)]">
-            {a.lastPost ? (
-              <>
-                Your last post went out on {new Date(a.lastPost.publishedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}.{' '}
-                {a.lastPost.url && (
-                  <a href={a.lastPost.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold underline">
-                    See it on LinkedIn <ExternalLink size={12} aria-hidden="true" />
-                  </a>
-                )}
-              </>
-            ) : (
-              <>Nothing has gone out from Hiba yet. <Link to="/dashboard/capture" className="font-semibold underline">Capture an idea</Link> to make your first post.</>
-            )}
-          </p>
-          <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+          <p className="mt-3 text-xs text-[var(--color-text-secondary)]">
             Views, reactions and comments from other people are shown on LinkedIn itself. LinkedIn does not share them with Hiba.
           </p>
         </>

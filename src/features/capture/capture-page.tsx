@@ -161,6 +161,18 @@ export function CapturePage() {
     }, []),
   )
 
+  // From Home (HPD-191): "Record an idea" starts the microphone, "Type it instead" puts the cursor in the box.
+  // If the browser does not allow starting the microphone this way, the microphone button is there to tap.
+  const startedFromHome = useRef(false)
+  useEffect(() => {
+    const start = params.get('start')
+    if (!start || startedFromHome.current || phase !== 'write') return
+    startedFromHome.current = true
+    if (start === 'voice' && speech.supported && !speech.listening && !speech.transcribing) speech.toggle()
+    if (start === 'type') document.getElementById('idea')?.focus()
+    setParams((p) => { p.delete('start'); return p }, { replace: true })
+  }, [params, phase, speech, setParams])
+
   // After the AI asks a question, put the cursor in the idea box so the answer can be added straight away.
   useEffect(() => {
     if (clarify && phase === 'write') document.getElementById('idea')?.focus()
