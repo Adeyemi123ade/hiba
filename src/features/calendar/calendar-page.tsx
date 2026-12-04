@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, CalendarClock, CheckCircle2, ExternalLink } from 'lucide-react'
+import { AlertTriangle, CalendarDays, CheckCircle2, ExternalLink } from 'lucide-react'
 import { Card, SkeletonCard } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useSession } from '@/features/auth/use-session'
@@ -11,6 +11,7 @@ import {
 } from '@/features/content/api/schedule-service'
 import { MonthView } from '@/features/calendar/month-view'
 import { PlatformLogo } from '@/components/ui/platform-logo'
+import { CollapsibleCard } from '@/components/ui/collapsible-card'
 
 const platformName = (id: string) => PLATFORMS.find((p) => p.id === id)?.name ?? id
 const firstLine = (text: string) => {
@@ -56,7 +57,10 @@ export function CalendarPage() {
     // Scheduled posts change by themselves when Hiba publishes them.
     refetchInterval: 60_000,
   })
+  // ?view=list opens the list straight away, for example from Home's "Coming up" card (HPD-191).
+  const [params] = useSearchParams()
   const [view, setView] = useState<'month' | 'list'>(() => {
+    if (params.get('view') === 'list') return 'list'
     try {
       return localStorage.getItem('hiba.calendar.view') === 'list' ? 'list' : 'month'
     } catch {
@@ -141,10 +145,8 @@ export function CalendarPage() {
             </Card>
           )}
 
-          <Card>
-            <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold text-[var(--color-text-primary)]">
-              <CalendarClock size={20} aria-hidden="true" /> Coming up
-            </h2>
+          {/* Each list is a card that opens on tap (owner, 5 Dec 2026, HPD-192). Coming up starts open. */}
+          <CollapsibleCard icon={CalendarDays} title="Coming up" count={upcoming.length} defaultOpen>
             {upcoming.length ? (
               groupByDay(upcoming, (p) => p.scheduled_for!).map((g) => (
                 <div key={g.key} className="mt-3 first:mt-0">
@@ -154,16 +156,13 @@ export function CalendarPage() {
               ))
             ) : (
               <p className="text-sm text-[var(--color-text-secondary)]">
-                Nothing scheduled. Open an approved LinkedIn post and choose <strong>Schedule for later</strong>.{' '}
-                <Link to="/dashboard/library" className="font-semibold text-[var(--color-primary-dark)] underline">See your posts</Link>
+                <span className="font-semibold text-[var(--color-text-primary)]">Nothing scheduled yet.</span> Open an approved LinkedIn post and choose a time.{' '}
+                <Link to="/dashboard/library?status=approved" className="font-semibold text-[var(--color-primary-dark)] underline">See approved posts</Link>
               </p>
             )}
-          </Card>
+          </CollapsibleCard>
 
-          <Card>
-            <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold text-[var(--color-text-primary)]">
-              <CheckCircle2 size={20} aria-hidden="true" /> Posted in the last 30 days
-            </h2>
+          <CollapsibleCard icon={CheckCircle2} title="Posted in the last 30 days" count={recent.length}>
             {recent.length ? (
               groupByDay(recent, (p) => p.published_at!).map((g) => (
                 <div key={g.key} className="mt-3 first:mt-0">
@@ -174,7 +173,7 @@ export function CalendarPage() {
             ) : (
               <p className="text-sm text-[var(--color-text-secondary)]">Nothing posted from Hiba in the last 30 days.</p>
             )}
-          </Card>
+          </CollapsibleCard>
         </>
       )}
     </div>

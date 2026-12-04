@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, ExternalLink, ImageIcon, Loader2, Search, Trash2, X } from 'lucide-react'
+import { Archive, ArchiveRestore, ArrowLeft, ExternalLink, ImageIcon, Loader2, Search, Send, Trash2, X } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useSession } from '@/features/auth/use-session'
 import { useOnline } from '@/features/onboarding/use-online'
@@ -419,6 +419,13 @@ function PostsList() {
                         )}
                         {post.status === 'archived' && post.archived_at && <span>Archived {shortDate(post.archived_at)}</span>}
                       </p>
+                      {/* Approved LinkedIn posts open on the final check, to post or schedule (HPD-192). */}
+                      {post.status === 'approved' && post.platform === 'linkedin' && (
+                        <Link to={`/dashboard/capture?idea=${post.idea_id}&platform=linkedin`}
+                          className="mt-2 inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] bg-[var(--color-primary-dark)] px-3 py-1.5 text-sm font-semibold text-white">
+                          <Send size={14} aria-hidden="true" /> Open and post
+                        </Link>
+                      )}
                       <RowActions post={post} online={online} onDone={afterAction} onAskDelete={() => setDeleting(post)} />
                     </div>
                   </div>
@@ -471,6 +478,8 @@ export function LibraryPage() {
   const online = useOnline()
   const [params, setParams] = useSearchParams()
   const view: View = params.get('view') === 'saved' ? 'saved' : 'posts'
+  // Opened from a card on Home (HPD-191): offer the way back.
+  const fromHome = params.get('from') === 'home'
   const saved = useQuery({
     queryKey: [...SAVED_IDEAS_KEY, userId],
     queryFn: fetchSavedIdeas,
@@ -486,6 +495,11 @@ export function LibraryPage() {
 
   return (
     <div>
+      {fromHome && (
+        <Link to="/dashboard/home" className="mb-2 inline-flex items-center gap-1 text-sm font-semibold text-[var(--color-primary-dark)]">
+          <ArrowLeft size={16} aria-hidden="true" /> Back to Home
+        </Link>
+      )}
       <h1 className="text-2xl font-bold text-[var(--color-text-primary)]">Posts</h1>
       <p className="mb-4 text-[var(--color-text-secondary)]">
         {view === 'saved' ? 'Ideas you kept for later. Draft one when you are ready.' : 'Everything you have made with Hiba. Search, filter and open any post.'}

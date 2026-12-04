@@ -15,7 +15,8 @@ const NAV = [
   { to: '/dashboard/home', label: 'Home', icon: Home },
   { to: '/dashboard/capture', label: 'Capture', icon: Mic },
   { to: '/dashboard/library', label: 'Posts', icon: FileText },
-  { to: '/dashboard/images', label: 'Images', icon: Images },
+  // Shown as Media (owner, 5 Dec 2026, HPD-192); the address stays /dashboard/images so saved links keep working.
+  { to: '/dashboard/images', label: 'Media', icon: Images },
   { to: '/dashboard/calendar', label: 'Calendar', icon: CalendarDays },
   { to: '/dashboard/settings', label: 'Settings', icon: Settings },
 ]

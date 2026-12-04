@@ -78,7 +78,7 @@ export function ImagesPage() {
   return (
     <div className={selection.active ? 'pb-24' : undefined}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold text-[var(--color-text-primary)]">Images</h1>
+        <h1 className="text-2xl font-bold text-[var(--color-text-primary)]">Media</h1>
         <div className="flex gap-2">
           {images.length > 0 && !selection.active && (
             <button type="button" className={outlineBtn} onClick={() => { setSelection(startSelecting()); setError(null) }}>Select</button>
