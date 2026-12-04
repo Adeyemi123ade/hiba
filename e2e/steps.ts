@@ -12,8 +12,12 @@ export async function signIn(page: Page, email: string, password: string) {
 /** First visit: agree to the terms, answer every step (first choice, or skip when optional), build the workspace. */
 export async function completeOnboarding(page: Page) {
   await expect(page).toHaveURL(/\/onboarding/)
-  await page.getByRole('checkbox').check()
-  await page.getByRole('button', { name: /build your profile/i }).click()
+  const start = page.getByRole('button', { name: /build your profile/i })
+  await expect(start).toBeVisible()
+  // The terms box shows only when they were not accepted at sign-up (staging accounts accept them then).
+  const terms = page.getByRole('checkbox')
+  if (await terms.isVisible()) await terms.check()
+  await start.click()
   const review = page.getByRole('heading', { name: 'Check your answers' })
   // "Step N of 12" in the header. Each pass waits for it to change, so a step is never read while the
   // previous one is still on screen (slow machines showed the old step's buttons for a moment).
