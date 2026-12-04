@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
 import { signOutUser } from '@/features/auth/api/auth-service'
 import { ACCOUNT_PAUSED } from '@/features/auth/api/auth-errors'
+import { takeReturnTo } from '@/features/auth/return-to'
 
 /** An error Supabase sent back in the address (query or #fragment), in plain words. */
 function errorFromAddress(): string | null {
@@ -36,9 +37,9 @@ export function AuthCallbackPage() {
     const addressError = errorFromAddress()
     async function run() {
       const { data } = await supabase.auth.getSession()
-      // Signed in: go in, even if an old link in the address failed.
+      // Signed in: go in (to the page they were on, if any), even if an old link in the address failed.
       if (data.session) {
-        navigate('/dashboard/home', { replace: true })
+        navigate(takeReturnTo(), { replace: true })
         return
       }
       setError(addressError ?? 'Sign-in did not complete. Please try again.')

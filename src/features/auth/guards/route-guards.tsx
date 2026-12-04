@@ -1,8 +1,9 @@
-import { Navigate, Outlet } from 'react-router-dom'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { useSession } from '@/features/auth/use-session'
 import { useProfile } from '@/features/onboarding/use-profile'
 import { useAccountPaused } from '@/features/auth/use-account-paused'
 import { Button } from '@/components/ui/button'
+import { rememberReturnTo } from '@/features/auth/return-to'
 
 function FullScreenMessage({ children }: { children: React.ReactNode }) {
   return (
@@ -15,9 +16,14 @@ function FullScreenMessage({ children }: { children: React.ReactNode }) {
 // Client-side guard for UX only. Real protection is Row Level Security on the database.
 export function RequireAuth() {
   const { session, isLoading } = useSession()
+  const location = useLocation()
   useAccountPaused(session?.user.id)
   if (isLoading) return <FullScreenMessage>Loading…</FullScreenMessage>
-  if (!session) return <Navigate to="/auth" replace />
+  if (!session) {
+    // Open this page again once the person has signed in (HPD-186).
+    rememberReturnTo(location.pathname + location.search + location.hash)
+    return <Navigate to="/auth" replace />
+  }
   return <Outlet />
 }
 

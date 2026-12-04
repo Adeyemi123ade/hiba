@@ -10,6 +10,7 @@ import { resendRegistrationOtp } from '@/features/auth/api/auth-service'
 import { authLink } from '@/features/auth/components/auth-ui'
 import { useSession } from '@/features/auth/use-session'
 import { takeSignInNotice } from '@/features/auth/sign-in-notice'
+import { takeReturnTo } from '@/features/auth/return-to'
 
 type Mode = 'register' | 'login' | 'otp' | 'forgot' | 'reset'
 
@@ -77,7 +78,7 @@ export function AuthPage() {
 
       {mode === 'login' && (
         <LoginForm
-          onSignedIn={() => navigate('/dashboard/home', { replace: true })}
+          onSignedIn={() => navigate(takeReturnTo(), { replace: true })}
           onForgotPassword={(e) => go('forgot', e)}
           onNeedsVerification={(e) => {
             void resendRegistrationOtp(e).catch(() => undefined)
@@ -89,7 +90,7 @@ export function AuthPage() {
       {mode === 'otp' && (
         <OtpForm
           email={email}
-          onVerified={() => navigate('/dashboard/home', { replace: true })}
+          onVerified={() => navigate(takeReturnTo(), { replace: true })}
           onChangeEmail={() => go('register')}
           onBackToSignIn={() => go('login')}
           onForgotPassword={() => go('forgot')}
