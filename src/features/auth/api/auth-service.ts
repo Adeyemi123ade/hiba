@@ -1,6 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import { FriendlyError } from '@/features/auth/api/auth-errors'
 import { TERMS_VERSION } from '@/lib/legal'
+import { noteSignOut } from '@/features/auth/return-to'
 
 /**
  * Auth flows — per "Authentication Flow Clarification" (this project's auth spec).
@@ -72,11 +73,13 @@ export async function setNewPassword(password: string) {
  * the session on the person's phone and every other device (HPD-180).
  */
 export async function signOutUser() {
+  noteSignOut()
   await supabase.auth.signOut({ scope: 'local' })
 }
 
 /** Ends every session on every device. Only for a password change. */
 export async function signOutEverywhere() {
+  noteSignOut()
   await supabase.auth.signOut({ scope: 'global' })
 }
 
