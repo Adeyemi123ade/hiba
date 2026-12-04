@@ -64,18 +64,28 @@ async function savedOr(postId: string, sent: PostComment[]): Promise<PostComment
  * and refuses it, which reads as "not current". Offline and expired sessions still throw.
  * A "yes" is remembered for this visit.
  */
-let currentConfirmed = false
-export async function draftingFunctionIsCurrent(): Promise<boolean> {
-  if (currentConfirmed) return true
+let confirmed: { current: boolean; canAdd: boolean } | null = null
+async function draftingInfo(): Promise<{ current: boolean; canAdd: boolean }> {
+  if (confirmed) return confirmed
   try {
     const info = await invokeDrafting<{ features?: unknown }>({ mode: 'info' })
     const features = Array.isArray(info?.features) ? info.features : []
-    currentConfirmed = features.includes('comments') && features.includes('comment-status')
-    return currentConfirmed
+    const result = { current: features.includes('comments') && features.includes('comment-status'), canAdd: features.includes('comments-add') }
+    if (result.current) confirmed = result
+    return result
   } catch (e) {
-    if (e instanceof ContentError && (e.code === 'ai_failed' || e.code === 'not_found')) return false
+    if (e instanceof ContentError && (e.code === 'ai_failed' || e.code === 'not_found')) return { current: false, canAdd: false }
     throw e
   }
+}
+
+export async function draftingFunctionIsCurrent(): Promise<boolean> {
+  return (await draftingInfo()).current
+}
+
+/** Can the server add comments after the existing ones (HPD-189)? An older copy can only replace them. */
+export async function draftingCanAddComments(): Promise<boolean> {
+  return (await draftingInfo()).canAdd
 }
 
 /** A reply with no list of comments means the server copy does not know how to write them. */
@@ -87,6 +97,15 @@ function listFrom(data: { comments?: unknown }): PostComment[] {
 /** Writes `count` comments for the post. Replaces any earlier comments for it. */
 export async function generateComments(ideaId: string, postId: string, count: number): Promise<PostComment[]> {
   const data = await invokeDrafting<{ comments?: unknown }>({ ideaId, mode: 'comments', postId, count: String(count) })
+  return savedOr(postId, listFrom(data))
+}
+
+/**
+ * HPD-189: writes `count` more comments after the ones the post already has, keeping every existing
+ * comment as it is (approved, edited or posted). The server never goes over COMMENTS_MAX in total.
+ */
+export async function addComments(ideaId: string, postId: string, count: number): Promise<PostComment[]> {
+  const data = await invokeDrafting<{ comments?: unknown }>({ ideaId, mode: 'comments', postId, count: String(count), add: true })
   return savedOr(postId, listFrom(data))
 }
 

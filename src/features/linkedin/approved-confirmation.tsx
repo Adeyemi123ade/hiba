@@ -56,6 +56,8 @@ export function ApprovedConfirmation({
   const [busy, setBusy] = useState<'publish' | 'schedule' | null>(null)
   const [slow, setSlow] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A scheduling problem is shown under the schedule card (now at the top), others near the buttons.
+  const [errorAt, setErrorAt] = useState<'schedule' | 'actions'>('actions')
 
   const imageKey = images.map((img) => img.path).join('|')
   useEffect(() => {
@@ -72,6 +74,7 @@ export function ApprovedConfirmation({
   const name = c?.name?.trim() || 'You'
 
   async function publish() {
+    setErrorAt('actions')
     setBusy('publish')
     setError(null)
     setSlow(false)
@@ -101,6 +104,7 @@ export function ApprovedConfirmation({
   async function schedule() {
     const at = fromLocalInput(when)
     const problem: ScheduleErrorCode | null = checkScheduleTime(at)
+    setErrorAt('schedule')
     if (problem) { setError(SCHEDULE_ERROR_TEXT[problem]); return }
     setBusy('schedule')
     setError(null)
@@ -120,6 +124,32 @@ export function ApprovedConfirmation({
         This is exactly what goes out <strong>publicly</strong> on your LinkedIn{c?.name ? ` (${c.name})` : ''}.
       </p>
       {note && <p role="status" className="mb-3 text-sm text-[var(--color-primary-dark)]">{note}</p>}
+
+      {/* Owner, 5 Dec 2026 (HPD-190): the schedule card comes first, before the post itself. */}
+      {scheduledFor ? (
+        <div className="mb-3">
+          <ScheduledBox postId={postId} scheduledFor={scheduledFor} followUps={followUps} onChange={onScheduleChange} />
+        </div>
+      ) : connected && (
+        <div className="mb-3">
+          {/* The date picker is in plain sight, large, on a light green panel (owner, 30 Nov 2026). */}
+          <div className="rounded-[var(--radius-md)] border-2 border-[var(--color-primary-light)] bg-[var(--color-primary-soft)]/70 p-4">
+            <label htmlFor={`when-${postId}`} className="flex items-center gap-2 text-base font-semibold text-[var(--color-ink)]">
+              <CalendarClock size={20} aria-hidden="true" /> Schedule: when should it go out?
+            </label>
+            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+              <input id={`when-${postId}`} type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + 5 * 60_000))}
+                onChange={(e) => { setWhen(e.target.value); setError(null) }}
+                className="h-12 w-full flex-1 rounded-[var(--radius-sm)] border-2 border-[var(--color-primary)] bg-white px-3 text-base font-medium text-[var(--color-text-primary)]" />
+              <button type="button" className={`${outlineBtn} h-12 border-2 px-6 text-base`} onClick={schedule} disabled={busy !== null}>
+                {busy === 'schedule' ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> Scheduling...</> : <><CalendarClock size={18} aria-hidden="true" /> Schedule</>}
+              </button>
+            </div>
+            <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">In your time zone ({timeZoneName()}). Hiba posts it then, even if you are offline.</p>
+            {error && errorAt === 'schedule' && <p role="alert" className="mt-2 text-sm text-[var(--color-error)]">{error}</p>}
+          </div>
+        </div>
+      )}
 
       {/* The one preview card: the post as LinkedIn shows it, with its follow-up comments under it. */}
       <article className="overflow-hidden rounded-[var(--radius-md)] border border-[var(--color-border)] bg-white shadow-sm">
@@ -177,12 +207,9 @@ export function ApprovedConfirmation({
       <CancelledNotice />
 
       {scheduledFor ? (
-        <>
-          <ScheduledBox postId={postId} scheduledFor={scheduledFor} followUps={followUps} onChange={onScheduleChange} />
-          <div className="mt-3">
-            <button type="button" className={outlineBtn} onClick={onBackToEdit}><Pencil size={16} aria-hidden="true" /> Back to edit</button>
-          </div>
-        </>
+        <div className="mt-3">
+          <button type="button" className={outlineBtn} onClick={onBackToEdit}><Pencil size={16} aria-hidden="true" /> Back to edit</button>
+        </div>
       ) : connection.isLoading ? (
         <p className="mt-4 text-sm text-[var(--color-text-secondary)]">Checking your LinkedIn connection...</p>
       ) : connection.isError ? (
@@ -203,21 +230,6 @@ export function ApprovedConfirmation({
         </div>
       ) : (
         <>
-          {/* The date picker is in plain sight, large, on a light green panel (owner, 30 Nov 2026). */}
-          <div className="mt-4 rounded-[var(--radius-md)] border-2 border-[var(--color-primary-light)] bg-[var(--color-primary-soft)]/70 p-4">
-            <label htmlFor={`when-${postId}`} className="flex items-center gap-2 text-base font-semibold text-[var(--color-ink)]">
-              <CalendarClock size={20} aria-hidden="true" /> Schedule: when should it go out?
-            </label>
-            <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-              <input id={`when-${postId}`} type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + 5 * 60_000))}
-                onChange={(e) => { setWhen(e.target.value); setError(null) }}
-                className="h-12 w-full flex-1 rounded-[var(--radius-sm)] border-2 border-[var(--color-primary)] bg-white px-3 text-base font-medium text-[var(--color-text-primary)]" />
-              <button type="button" className={`${outlineBtn} h-12 border-2 px-6 text-base`} onClick={schedule} disabled={busy !== null}>
-                {busy === 'schedule' ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> Scheduling...</> : <><CalendarClock size={18} aria-hidden="true" /> Schedule</>}
-              </button>
-            </div>
-            <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">In your time zone ({timeZoneName()}). Hiba posts it then, even if you are offline.</p>
-          </div>
           <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button type="button" className={`${primaryBtn} h-12 text-base`} onClick={publish} disabled={busy !== null}>
               {busy === 'publish' ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
@@ -231,8 +243,8 @@ export function ApprovedConfirmation({
       )}
 
       {busy === 'publish' && slow && <p role="status" className="mt-2 text-xs text-[var(--color-text-secondary)]">Still waiting for LinkedIn. Please keep this page open.</p>}
-      {error && <p role="alert" className="mt-2 text-sm text-[var(--color-error)]">{error}</p>}
-      {!scheduledFor && <p className="mt-3 text-xs text-[var(--color-text-secondary)]">Hiba cannot delete the post from LinkedIn later.</p>}
+      {error && errorAt === 'actions' && <p role="alert" className="mt-2 text-sm text-[var(--color-error)]">{error}</p>}
+      {!scheduledFor && <p className="mt-3 text-xs text-[var(--color-text-secondary)]">Live posts on LinkedIn cannot be deleted by Hiba.</p>}
     </section>
   )
 }

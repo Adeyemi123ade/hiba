@@ -64,6 +64,15 @@ export const countWords = (text: string) => (text.trim() ? text.trim().split(/\s
  * 280 characters per post (X's own rule), Substack at most 3000 words. `warning` is set when the
  * draft breaks a rule; such a draft cannot be approved until it is shortened.
  */
+/**
+ * What the person has, nothing more (owner, 5 Dec 2026, HPD-187): "340 words · 843 characters".
+ * Limits are only mentioned when the text actually goes over one (the warning below).
+ */
+export function countText(body: string) {
+  const w = countWords(body)
+  return `${w} ${w === 1 ? 'word' : 'words'} · ${body.length} ${body.length === 1 ? 'character' : 'characters'}`
+}
+
 export function lengthCheck(platform: Platform, body: string): { text: string; warning: string | null } {
   const max = PLATFORMS.find((p) => p.id === platform)?.maxWords ?? Infinity
   const words = countWords(body)
@@ -75,14 +84,13 @@ export function lengthCheck(platform: Platform, body: string): { text: string; w
       tooLong ? `${tooLong} ${tooLong === 1 ? 'post is' : 'posts are'} over 280 characters, which X does not allow.` : '',
     ].filter(Boolean)
     return {
-      text: `${parts.length} ${parts.length === 1 ? 'post' : 'posts'} in this thread · ${words} of ${max} words`,
+      text: `${parts.length} ${parts.length === 1 ? 'post' : 'posts'} in this thread · ${countText(body)}`,
       warning: problems.length ? `${problems.join(' ')} Shorten it before approving.` : null,
     }
   }
   const name = platform === 'linkedin' ? 'LinkedIn' : 'Substack'
-  const chars = platform === 'linkedin' ? ` · ${body.length} of 3000 characters` : ''
   return {
-    text: `${words} of ${max} words${chars}`,
+    text: countText(body),
     warning:
       words > max || (platform === 'linkedin' && body.length > 3000)
         ? `This ${name} post is over the limit of ${max} words. Shorten it before approving.`

@@ -389,7 +389,7 @@ export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished
             </div>
           )}
 
-          <p className="mt-3 text-xs text-[var(--color-text-secondary)]">Hiba cannot delete the post from LinkedIn later.</p>
+          <p className="mt-3 text-xs text-[var(--color-text-secondary)]">Live posts on LinkedIn cannot be deleted by Hiba.</p>
           <div className="mt-2 flex flex-wrap gap-2">
             {mode === 'schedule' ? (
               <button type="button" className={primaryBtn} onClick={schedule} disabled={scheduling}>

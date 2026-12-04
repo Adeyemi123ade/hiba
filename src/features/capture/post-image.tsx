@@ -1,8 +1,8 @@
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { ArrowLeft, ArrowRight, Loader2, RefreshCw, Trash2 } from 'lucide-react'
 import {
-  IMAGE_ALT_MAX, IMAGE_ERROR_TEXT, IMAGE_MAX_COUNT, ImageError, addImages,
-  imagePreviewUrl, moveImage, removeImage, replaceImage, saveImageAlt, type ImageErrorCode, type PostImageItem,
+  IMAGE_ERROR_TEXT, IMAGE_MAX_COUNT, ImageError, addImages,
+  imagePreviewUrl, moveImage, removeImage, replaceImage, type ImageErrorCode, type PostImageItem,
 } from '@/features/content/api/image-service'
 import { ImagePickerDialog } from '@/features/images/image-components'
 
@@ -20,7 +20,8 @@ export interface PostImagesHandle {
 }
 
 /**
- * HPD-60: up to 9 images on a LinkedIn post, each described, reordered, replaced or removed.
+ * HPD-60: up to 9 images on a LinkedIn post, reordered, replaced or removed. No description fields or
+ * "N of 9" count on screen (owner, 5 Dec 2026, HPD-188); the limit is only mentioned when it is passed.
  * Images are added from the paperclip menu (HPD-160). From device never saves to the library.
  */
 export function PostImages({ ref, userId, postId, posted = false, images, editable, online, onChange }: {
@@ -85,11 +86,6 @@ export function PostImages({ ref, userId, postId, posted = false, images, editab
   const showBox = images.length > 0 || busy === 'adding' || error !== null
   return (
     <div className={showBox ? 'mt-4 rounded-[var(--radius-md)] border border-dashed border-[var(--color-border)] p-3' : undefined}>
-      {images.length > 0 && (
-        <p className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--color-text-primary)]">
-          Images <span className="font-normal text-[var(--color-text-secondary)]">{images.length} of {IMAGE_MAX_COUNT}</span>
-        </p>
-      )}
       <input ref={addInput} type="file" multiple accept="image/jpeg,image/png,image/gif" className="sr-only"
         aria-label="Choose images" tabIndex={-1} onChange={(e) => pickMany(e.target.files)} />
       <input ref={replaceInput} type="file" accept="image/jpeg,image/png,image/gif" className="sr-only"
@@ -103,7 +99,6 @@ export function PostImages({ ref, userId, postId, posted = false, images, editab
               image={img}
               index={i}
               count={images.length}
-              postId={postId}
               posted={posted}
               editable={editable}
               disabled={busy !== null || !online}
@@ -114,7 +109,6 @@ export function PostImages({ ref, userId, postId, posted = false, images, editab
               onRemove={() => run(`removing-${i}`, () => removeImage(postId, images, i))}
               onMove={(by) => run(`moving-${i}`, () => moveImage(postId, images, i, by))}
               onReplace={() => { replaceIndex.current = i; replaceInput.current?.click() }}
-              onSaveAlt={(alt) => saveImageAlt(postId, images, i, alt).then(onChange)}
             />
           ))}
         </ul>
@@ -149,11 +143,10 @@ export function PostImages({ ref, userId, postId, posted = false, images, editab
   )
 }
 
-function ImageCard({ image, index, count, postId, posted, editable, disabled, busy, confirming, onAskRemove, onCancelRemove, onRemove, onMove, onReplace, onSaveAlt }: {
+function ImageCard({ image, index, count, posted, editable, disabled, busy, confirming, onAskRemove, onCancelRemove, onRemove, onMove, onReplace }: {
   image: PostImageItem
   index: number
   count: number
-  postId: string
   posted: boolean
   editable: boolean
   disabled: boolean
@@ -164,16 +157,11 @@ function ImageCard({ image, index, count, postId, posted, editable, disabled, bu
   onRemove: () => void
   onMove: (by: -1 | 1) => void
   onReplace: () => void
-  onSaveAlt: (alt: string) => Promise<void>
 }) {
   const [preview, setPreview] = useState<string | null>(null)
   const [previewFailed, setPreviewFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [altText, setAltText] = useState(image.alt ?? '')
-  const [altSaved, setAltSaved] = useState<'idle' | 'saved' | 'failed'>('idle')
   const n = index + 1
-
-  useEffect(() => setAltText(image.alt ?? ''), [image.alt])
 
   // Load a private preview link whenever the image changes.
   useEffect(() => {
@@ -188,22 +176,12 @@ function ImageCard({ image, index, count, postId, posted, editable, disabled, bu
     }
   }, [image.path, attempt])
 
-  async function saveAlt() {
-    if ((image.alt ?? '') === altText.trim()) return
-    try {
-      await onSaveAlt(altText)
-      setAltSaved('saved')
-    } catch {
-      setAltSaved('failed')
-    }
-  }
-
   return (
     <li className="flex flex-col gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] p-2">
       {/* The whole image at its own shape, never cropped (HPD-161). The fixed height is only for the placeholder. */}
       <div className={`relative flex w-full items-center justify-center overflow-hidden rounded-[var(--radius-sm)] bg-[var(--color-bg-soft-green)] ${preview ? '' : 'h-40'}`}>
         {preview ? (
-          <img src={preview} alt={altText || `Image ${n} attached to this post`} className="block max-h-[28rem] w-full object-contain" />
+          <img src={preview} alt={image.alt || `Image ${n} attached to this post`} className="block max-h-[28rem] w-full object-contain" />
         ) : previewFailed && posted ? (
           <span className="px-2 text-center text-xs text-[var(--color-text-secondary)]">
             This image is no longer in Hiba (older posts had it removed after posting). It is still on LinkedIn.
@@ -218,23 +196,6 @@ function ImageCard({ image, index, count, postId, posted, editable, disabled, bu
         )}
         <span className="absolute left-1.5 top-1.5 rounded-full bg-black/60 px-2 py-0.5 text-xs font-semibold text-white">{n}</span>
       </div>
-      <label htmlFor={`alt-${postId}-${index}`} className="block text-xs font-semibold text-[var(--color-text-primary)]">
-        Describe image {n} <span className="font-normal text-[var(--color-text-secondary)]">(optional, helps people using screen readers)</span>
-      </label>
-      <input
-        id={`alt-${postId}-${index}`}
-        value={altText}
-        maxLength={IMAGE_ALT_MAX}
-        readOnly={!editable}
-        onChange={(e) => { setAltText(e.target.value); setAltSaved('idle') }}
-        onBlur={saveAlt}
-        placeholder="e.g. Our team at the whiteboard during planning"
-        className="w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-cream)] px-2 py-1.5 text-sm"
-      />
-      <p className="text-xs text-[var(--color-text-secondary)]" aria-live="polite">
-        {altSaved === 'saved' && 'Description saved.'}
-        {altSaved === 'failed' && <span className="text-[var(--color-error)]">Description not saved. Check your connection.</span>}
-      </p>
       {editable && (
         confirming ? (
           <span className="flex flex-wrap items-center gap-2 text-sm">

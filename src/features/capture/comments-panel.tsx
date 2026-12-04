@@ -11,7 +11,7 @@ import { LeftToday } from '@/features/content/left-today'
 import { ALLOWANCES_KEY } from '@/features/content/use-allowances'
 import { ContentError, ERROR_TEXT, type ContentErrorCode, type PostStatus } from '@/features/content/api/content-service'
 import {
-  COMMENTS_MAX, COMMENTS_MIN, COMMENT_MAX_CHARS, GAP_CHOICES, approveComments, draftingFunctionIsCurrent, deleteComment, fetchComments, generateComments,
+  COMMENTS_MAX, COMMENTS_MIN, COMMENT_MAX_CHARS, GAP_CHOICES, addComments, approveComments, draftingCanAddComments, draftingFunctionIsCurrent, deleteComment, fetchComments, generateComments,
   queueComments, rewriteComment, saveOrder, updateComment, withdrawApproval, type PostComment,
 } from '@/features/content/api/comments-service'
 
@@ -77,7 +77,11 @@ export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, pos
   // Is the writing service on the server new enough to write comments? Asked once per visit.
   const fnCheck = useQuery({ queryKey: ['drafting-function-current'], queryFn: draftingFunctionIsCurrent, enabled, retry: false, staleTime: Infinity })
   const outdated = fnCheck.data === false
+  // HPD-189: can the server add comments after the existing ones? An older copy can only replace them.
+  const addCheck = useQuery({ queryKey: ['drafting-can-add-comments'], queryFn: draftingCanAddComments, enabled, retry: false, staleTime: Infinity })
   const [count, setCount] = useState(COMMENTS_MIN)
+  // How many comments the person wants in total, once some exist. Empty: as many as there are now.
+  const [target, setTarget] = useState<number | null>(null)
   const [working, setWorking] = useState<'all' | string | null>(null)
   const [slow, setSlow] = useState(false)
   const [confirmReplace, setConfirmReplace] = useState(false)
@@ -174,6 +178,12 @@ export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, pos
       queryClient.setQueryData(key, await generateComments(ideaId, postId, count))
     }, 'all', 'Your comments are ready. Read each one, edit anything, untick any you do not want, then approve them.')
   }
+
+  // HPD-189: going from 5 to 10 writes only the 5 that are missing; every existing comment stays as it is.
+  const writeMore = (more: number) => run(async () => {
+    queryClient.setQueryData(key, await addComments(ideaId, postId, more))
+    setTarget(null)
+  }, 'all', `${more === 1 ? 'One more comment is' : `${more} more comments are`} ready at the end of the list. Read ${more === 1 ? 'it' : 'them'}, then approve.`)
 
   const rewriteOne = (c: PostComment) => run(async () => {
     queryClient.setQueryData(key, await rewriteComment(ideaId, c.id))
@@ -272,6 +282,8 @@ export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, pos
   const postedCount = comments.filter((c) => c.status === 'published').length
   const used = comments.filter((c) => c.included).length
   const stoppable = comments.some((c) => c.included && c.status === 'approved')
+  const canAddMore = addCheck.data === true && comments.length > 0 && comments.length < COMMENTS_MAX
+  const wanted = Math.min(COMMENTS_MAX, Math.max(comments.length, target ?? comments.length))
 
   const countPicker = (
     <label className="flex items-center gap-2 text-sm text-[var(--color-text-primary)]">
@@ -288,10 +300,12 @@ export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, pos
       <h2 id="comments-title" className="flex items-center gap-2 text-lg font-semibold text-[var(--color-text-primary)]">
         <MessagesSquare size={20} aria-hidden="true" /> Follow-up comments
       </h2>
+      {/* Owner's wording, 5 Dec 2026 (HPD-189). */}
       <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
-        Comments that Hiba posts under your own LinkedIn post, each adding something new, so the conversation goes deeper.
-        Only comments you approve are posted, one by one, after your post is live. Choose how long Hiba waits before each one.
-        Hiba posts them by itself, even if you close this page or your laptop.
+        Posts with personal follow-up engagement can attract deeper conversations.
+      </p>
+      <p className="mt-1 text-sm text-[var(--color-text-secondary)]">
+        Only the comments you approve are posted, one by one, after your post goes live.
       </p>
 
       {!online && <p role="status" className="mt-3 text-sm text-amber-800">You are offline. Your comments are shown, but changes and posting need a connection.</p>}
@@ -415,7 +429,7 @@ export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, pos
                         onChange={(e) => { setEditing({ id: c.id, text: e.target.value }); setEditError(null) }}
                         className="min-h-[110px] w-full rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-cream)] p-2 text-sm aria-[invalid=true]:border-red-700" />
                       <p id={`comment-count-${c.id}`} className={clsx('flex flex-wrap items-center gap-1 text-xs', editing.text.length > COMMENT_MAX_CHARS ? 'text-red-700' : 'text-[var(--color-text-secondary)]')}>
-                        {editing.text.trim() ? editing.text.trim().split(/\s+/).length : 0} words (up to 90) · {editing.text.length} of {COMMENT_MAX_CHARS} characters
+                        {editing.text.trim() ? editing.text.trim().split(/\s+/).length : 0} words · {editing.text.length} characters
                       </p>
                       {c.status === 'approved' && <p className="text-xs text-amber-800">Saving a change sends this comment back to draft. Approve it again to post it.</p>}
                       {editError && <p role="alert" className="mt-1 text-sm text-red-700">{editError}</p>}
@@ -482,21 +496,36 @@ export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, pos
                 {published ? `Approve and post ${draftsToApprove} comment${draftsToApprove === 1 ? '' : 's'}` : `Approve ${draftsToApprove} comment${draftsToApprove === 1 ? '' : 's'}`}
               </button>
             )}
+            {/* HPD-189: more comments are added after these; nothing already here is rewritten. */}
+            {canAddMore && !confirmReplace && (
+              <span className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-2 text-sm text-[var(--color-text-primary)]">
+                  How many in total
+                  <select value={wanted} onChange={(e) => setTarget(Number(e.target.value))} disabled={busy}
+                    className="h-9 rounded-[12px] border border-[var(--color-border)] bg-[var(--color-surface)] px-2">
+                    {Array.from({ length: COMMENTS_MAX - comments.length + 1 }, (_, i) => comments.length + i).map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
+                {wanted > comments.length && (
+                  <button type="button" className={outlineBtn} onClick={() => void writeMore(wanted - comments.length)} disabled={!online || busy || outdated}>
+                    Write {wanted - comments.length} more
+                  </button>
+                )}
+              </span>
+            )}
             {!anyLocked && (confirmReplace ? (
               <span className="flex flex-wrap items-center gap-2 text-sm text-[var(--color-text-primary)]">
                 This replaces all {comments.length} comments, including your edits.
+                {countPicker}
                 <button type="button" className={outlineBtn} onClick={writeAll} disabled={!online || busy || outdated}>Yes, write new ones</button>
                 <button type="button" className="font-semibold underline" onClick={() => setConfirmReplace(false)}>Keep these</button>
               </span>
             ) : (
-              <>
-                {countPicker}
-                <button type="button" className={outlineBtn} onClick={() => setConfirmReplace(true)} disabled={!online || busy || outdated}>
-                  <RefreshCw size={14} aria-hidden="true" /> Write all again
-                </button>
-                <LeftToday action="comments" className="basis-full" />
-              </>
+              <button type="button" className={outlineBtn} onClick={() => { setCount(Math.max(COMMENTS_MIN, comments.length)); setConfirmReplace(true) }} disabled={!online || busy || outdated}>
+                <RefreshCw size={14} aria-hidden="true" /> Write all again
+              </button>
             ))}
+            <LeftToday action="comments" className="basis-full" />
           </div>
         </>
       )}

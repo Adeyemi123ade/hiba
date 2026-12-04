@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, Check, Copy, Eye, Loader2, Mic, Plus, ShieldCheck, Square, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, Bookmark, Check, Copy, Eye, Loader2, Mic, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useSession } from '@/features/auth/use-session'
 import { SignInAgainButton } from '@/features/auth/components/sign-in-again-button'
 import { useOnline } from '@/features/onboarding/use-online'
-import { formatSeconds, useSpeechInput } from '@/features/onboarding/use-speech-input'
+import { useSpeechInput } from '@/features/onboarding/use-speech-input'
+import { RecordingPanel } from '@/features/voice/recording-panel'
+import { insertSpoken } from '@/features/voice/insert-spoken'
 import { Banner } from '@/components/ui/banner'
 import { Card, SkeletonCard } from '@/components/ui/card'
 import { Modal } from '@/components/ui/modal'
@@ -20,7 +22,7 @@ import { AttachmentMenu } from '@/features/capture/attachment-menu'
 import { PostTextBox } from '@/features/capture/post-text-box'
 import { attachChoices } from '@/features/capture/attachment-choices'
 import { IMAGE_MAX_COUNT, imageFields, imagesOf } from '@/features/content/api/image-service'
-import { AnglesPanel } from '@/features/capture/angles-panel'
+import { AngleChooser } from '@/features/capture/angle-chooser'
 import { CommentsPanel } from '@/features/capture/comments-panel'
 import { LeftToday } from '@/features/content/left-today'
 import { ALLOWANCES_KEY, useDraftPlatforms } from '@/features/content/use-allowances'
@@ -32,8 +34,8 @@ import { AUTO_PUBLISH, nextPostingSlot } from '@/features/content/auto-schedule'
 import { DeletePostDialog } from '@/features/library/delete-post-dialog'
 import { clearCaptureDraft, loadCaptureDraft, saveCaptureDraft } from '@/features/capture/capture-draft'
 import {
-  SAVED_IDEAS_KEY, deleteSavedIdea, saveIdeaForLater, AWAITING_REVIEW, ContentError, ERROR_TEXT, IDEA_MAX, PLATFORMS, STATUS_LABELS, approvePost, lengthCheck, cleanIdea, fetchIdea, generateDrafts, saveIdea,
-  restoreVersion, savePostBody, archivePost, restorePost, wasPublished, type Angle, type ContentErrorCode, type Platform, type Post, type PostVersion,
+  SAVED_IDEAS_KEY, deleteSavedIdea, saveIdeaForLater, AWAITING_REVIEW, ContentError, ERROR_TEXT, IDEA_MAX, PLATFORMS, STATUS_LABELS, approvePost, countText, lengthCheck, cleanIdea, fetchIdea, generateDrafts, saveIdea,
+  restoreVersion, savePostBody, archivePost, restorePost, wasPublished, type ContentErrorCode, type Platform, type Post, type PostVersion,
 } from '@/features/content/api/content-service'
 import { showSuccess } from '@/components/ui/show-success'
 import { PlatformLogo } from '@/components/ui/platform-logo'
@@ -108,10 +110,9 @@ export function CapturePage() {
   const [slow, setSlow] = useState(false)
   const [posts, setPosts] = useState<Post[]>([])
   const [tab, setTab] = useState<Platform>('linkedin')
-  // Which platforms to write for: the Settings default until the person changes the ticks.
+  // Where posts go is set in Settings only (owner, 5 Dec 2026, HPD-187): no second choice on this screen.
   const defaultPlatforms = useDraftPlatforms(Boolean(userId))
-  const [chosenPlatforms, setChosenPlatforms] = useState<Platform[] | null>(null)
-  const platforms = chosenPlatforms ?? defaultPlatforms.data ?? ['linkedin']
+  const platforms: Platform[] = defaultPlatforms.data ?? []
   const [adding, setAdding] = useState<Platform | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [copied, setCopied] = useState<'ok' | 'failed' | null>(null)
@@ -130,6 +131,20 @@ export function CapturePage() {
   const pending = useRef<Post | null>(null)
   const loadedIdea = useRef<string | null>(null)
   const mediaRef = useRef<PostMediaHandle>(null)
+
+  // HPD-188: the microphone in the draft editor adds to the draft where the cursor was, never replacing text.
+  const caret = useRef<number | null>(null)
+  const activeRef = useRef<Post | undefined>(undefined)
+  const draftSpeech = useSpeechInput(
+    useCallback((heard: string) => {
+      const post = activeRef.current
+      if (!post) return
+      const next = insertSpoken(post.body, heard, caret.current)
+      caret.current = next.caret
+      editActiveRef.current?.({ body: next.text })
+    }, []),
+  )
+  const editActiveRef = useRef<((change: Partial<Pick<Post, 'title' | 'body'>>) => void) | null>(null)
 
   const [voiceSlow, setVoiceSlow] = useState(false)
   const speech = useSpeechInput(
@@ -257,7 +272,8 @@ export function CapturePage() {
         setSavedText(clean)
         saveCaptureDraft(userId, { text: clean, ideaId: id })
       }
-      const result = await generateDrafts(id, { platforms })
+      // While Settings is still loading, the server uses the person's saved platforms itself.
+      const result = await generateDrafts(id, platforms.length ? { platforms } : undefined)
       if (openedSavedId && openedSavedId !== id) void deleteSavedIdea(openedSavedId).catch(() => {})
       setOpenedSavedId(null)
       void queryClient.invalidateQueries({ queryKey: SAVED_IDEAS_KEY })
@@ -303,11 +319,6 @@ export function CapturePage() {
       setAdding(null)
       void queryClient.invalidateQueries({ queryKey: ALLOWANCES_KEY })
     }
-  }
-
-  function togglePlatform(p: Platform) {
-    const next = platforms.includes(p) ? platforms.filter((x) => x !== p) : [...platforms, p]
-    if (next.length) setChosenPlatforms(next)
   }
 
   /** HPD-171: keep the idea for later instead of drafting it now (Posts > Saved ideas). */
@@ -367,6 +378,7 @@ export function CapturePage() {
   }
 
   const active = posts.find((p) => p.platform === tab)
+  activeRef.current = active
 
   function editActive(change: Partial<Pick<Post, 'title' | 'body'>>) {
     if (!active) return
@@ -378,6 +390,24 @@ export function CapturePage() {
     pending.current = next
     if (saveTimer.current) clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(flushSave, 1000)
+  }
+
+  editActiveRef.current = editActive
+
+  /** HPD-188: keep a copy of the original idea in Posts > Saved ideas, to tell it again another time. */
+  async function saveIdeaCopy() {
+    const clean = cleanIdea(text)
+    if (!clean || savingLater) return
+    setSavingLater(true)
+    try {
+      await saveIdeaForLater(clean, source)
+      showSuccess('Idea saved. Find it in Posts, under Saved ideas.')
+      void queryClient.invalidateQueries({ queryKey: SAVED_IDEAS_KEY })
+    } catch (e) {
+      setError(codeOf(e))
+    } finally {
+      setSavingLater(false)
+    }
   }
 
   function flushSave() {
@@ -460,25 +490,6 @@ export function CapturePage() {
     queryClient.invalidateQueries({ queryKey: ['versions', active.id] })
     queryClient.invalidateQueries({ queryKey: ['home-posts'] })
     queryClient.invalidateQueries({ queryKey: ['library'] })
-  }
-
-  // HPD-49: rewrite every draft that is not approved yet from the chosen angle.
-  async function writeFromAngle(angle: Angle) {
-    if (!ideaId) return
-    await saveNow()
-    const result = await generateDrafts(ideaId, { angleId: angle.id })
-      .finally(() => queryClient.invalidateQueries({ queryKey: ALLOWANCES_KEY }))
-    const sorted = [...result].sort((a, b) => order(a.platform) - order(b.platform))
-    setPosts(sorted)
-    if (!sorted.find((p) => p.platform === tab && AWAITING_REVIEW.includes(p.status))) {
-      setTab(sorted.find((p) => AWAITING_REVIEW.includes(p.status))?.platform ?? tab)
-    }
-    setSaveState('idle')
-    setCopied(null)
-    setFieldError(null)
-    queryClient.invalidateQueries({ queryKey: ['versions'] })
-    queryClient.invalidateQueries({ queryKey: ['home-posts'] })
-    document.getElementById('drafts-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   async function switchVersion(version: PostVersion, all: PostVersion[]) {
@@ -658,7 +669,8 @@ export function CapturePage() {
             {!AWAITING_REVIEW.includes(p.status) && <Check size={14} aria-label={STATUS_LABELS[p.status]} />}
           </button>
         ))}
-        {withAdd && PLATFORMS.filter((x) => !posts.some((p) => p.platform === x.id)).map((x) => (
+        {/* Only platforms switched on in Settings can be added (owner, 5 Dec 2026, HPD-187). */}
+        {withAdd && PLATFORMS.filter((x) => platforms.includes(x.id) && !posts.some((p) => p.platform === x.id)).map((x) => (
           <button key={x.id} type="button" onClick={() => addPlatform(x.id)} disabled={!online || adding !== null}
             className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-dashed border-[var(--color-primary-light)] bg-[var(--color-surface)]/70 px-4 py-1.5 text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] disabled:opacity-50">
             {adding === x.id ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Plus size={14} aria-hidden="true" />}
@@ -732,12 +744,38 @@ export function CapturePage() {
             </label>
           )}
           <label htmlFor="draft-text" className="sr-only">Draft text</label>
-          <PostTextBox value={active.body} readOnly={locked} onChange={(body) => editActive({ body })} describedBy="draft-count"
-            bar={canAttach && (
-              <AttachmentMenu disabled={!online}
-                enabled={attachChoices(imagesOf(active).length, IMAGE_MAX_COUNT, Boolean(active.attachment))}
-                onChoose={(choice) => mediaRef.current?.choose(choice)} />
+          <PostTextBox value={active.body} readOnly={locked || draftSpeech.listening || draftSpeech.transcribing}
+            onChange={(body) => editActive({ body })} describedBy="draft-count"
+            onCaret={(at) => { caret.current = at }}
+            below={(draftSpeech.listening || draftSpeech.transcribing) && (
+              <div className="border-t border-[var(--color-border)]"><RecordingPanel speech={draftSpeech} /></div>
+            )}
+            bar={(canAttach || (!locked && draftSpeech.supported)) && (
+              <div className="flex w-full items-center justify-between gap-2">
+                {canAttach ? (
+                  <AttachmentMenu disabled={!online}
+                    enabled={attachChoices(imagesOf(active).length, IMAGE_MAX_COUNT, Boolean(active.attachment))}
+                    onChoose={(choice) => mediaRef.current?.choose(choice)} />
+                ) : <span />}
+                {/* HPD-188: talk to add to the draft. What is said goes in at the cursor; nothing is removed. */}
+                {!locked && draftSpeech.supported && !draftSpeech.listening && (
+                  <button type="button" onClick={() => void draftSpeech.start()} disabled={draftSpeech.transcribing || !online}
+                    aria-label="Talk to add to your draft"
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)] hover:bg-[var(--color-primary-light)] disabled:opacity-50">
+                    <Mic size={18} aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             )} />
+          {draftSpeech.error && (
+            <div role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-sm text-[var(--color-error)]">
+              <span>{draftSpeech.error}</span>
+              {draftSpeech.canRetry && <button type="button" className="font-semibold underline" onClick={draftSpeech.retry} disabled={!online}>Try again</button>}
+            </div>
+          )}
+          {draftSpeech.reachedLimit && !draftSpeech.listening && (
+            <p role="status" className="mt-1 text-xs text-[var(--color-text-secondary)]">Recording stopped at 5 minutes. Everything you said was added.</p>
+          )}
           <div id="draft-count" className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
             <span className="flex flex-wrap items-center gap-1">
               {count.text}
@@ -930,12 +968,23 @@ export function CapturePage() {
           <CommentsPanel key={active.id} ideaId={ideaId} postId={active.id} online={online} enabled={followUps} postStatus={active.status} postUrl={active.external_url ?? null} />
         )}
 
-        {ideaId && <AnglesPanel ideaId={ideaId} online={online} canRewrite={anyDraft} onChoose={writeFromAngle} />}
-
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={outlineBtn} onClick={startOver}>Capture another idea</button>
-          <Link to="/dashboard/home" className={outlineBtn}>Back to Home</Link>
-        </div>
+        {/* Owner, 5 Dec 2026 (HPD-188): another angle (one at a time), keep the idea, or start a new one. */}
+        <Card>
+          {ideaId && AWAITING_REVIEW.includes(active.status) && (
+            <div className="mb-4 border-b border-[var(--color-border)] pb-4">
+              <AngleChooser key={active.id} online={online} onRewrite={rewriteActive} />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {cleanIdea(text) && (
+              <button type="button" className={outlineBtn} onClick={() => void saveIdeaCopy()} disabled={!online || savingLater}>
+                <Bookmark size={16} aria-hidden="true" /> {savingLater ? 'Saving...' : 'Save this idea for later'}
+              </button>
+            )}
+            <button type="button" className={outlineBtn} onClick={startOver}>Capture another idea</button>
+            <Link to="/dashboard/home" className={outlineBtn}>Back to Home</Link>
+          </div>
+        </Card>
         {!anyDraft && (
           <p className="mt-3 text-sm text-[var(--color-text-secondary)]">All drafts for this idea are approved.</p>
         )}
@@ -943,8 +992,12 @@ export function CapturePage() {
     )
   }
 
-  // Write phase.
-  const remaining = IDEA_MAX - text.length
+  // Write phase. Owner, 5 Dec 2026 (HPD-187): the empty screen is only the box and the microphone.
+  // Counts, Save for later, Draft my post and the destination appear once there is text,
+  // and stay hidden while recording.
+  const recording = speech.listening || speech.transcribing
+  const hasText = text.trim().length > 0
+  const showActions = hasText && !recording
   return (
     <div>
       <h1 className="sr-only">Capture</h1>
@@ -959,7 +1012,7 @@ export function CapturePage() {
       )}
 
       <Card>
-        <label htmlFor="idea" className="mb-2 block text-lg font-semibold text-[var(--color-text-primary)]">Your idea</label>
+        <label htmlFor="idea" className="sr-only">Your idea</label>
         {openedSavedId && (
           <p role="status" className="mb-2 rounded-[var(--radius-sm)] bg-[var(--color-primary-soft)] px-3 py-2 text-sm text-[var(--color-primary-dark)]">
             Saved idea opened. It leaves your saved ideas once your posts are drafted.
@@ -974,11 +1027,11 @@ export function CapturePage() {
             id="idea"
             value={text}
             maxLength={IDEA_MAX}
-            readOnly={speech.listening || speech.transcribing}
+            readOnly={recording}
             onChange={(e) => {
               setText(e.target.value)
               setFieldError(null)
-              if (e.target.value.length < IDEA_MAX) setLimitNotice(null)
+              setLimitNotice(e.target.value.length >= IDEA_MAX ? `Your idea reached the ${IDEA_MAX} character limit.` : null)
             }}
             onPaste={(e) => {
               const pasted = e.clipboardData.getData('text')
@@ -992,51 +1045,42 @@ export function CapturePage() {
             }}
             aria-invalid={Boolean(fieldError)}
             aria-describedby={fieldError ? 'idea-error idea-count' : 'idea-count'}
-            placeholder="e.g. Today I learned that slow meetings cost more than they save..."
-            className="min-h-[150px] w-full resize-y rounded-t-[var(--radius-md)] bg-transparent p-3 text-[var(--color-text-primary)] focus:outline-none"
+            placeholder={speech.supported ? 'Type or tap the microphone to talk.' : 'Type your idea.'}
+            className="min-h-[170px] w-full resize-y rounded-t-[var(--radius-md)] bg-transparent p-3 text-[var(--color-text-primary)] focus:outline-none"
           />
-          <div className="flex min-h-12 items-center justify-between gap-2 pb-2 pl-3 pr-2">
-            <div className="min-w-0 text-sm text-[var(--color-text-secondary)]" aria-live="polite">
-              {speech.listening ? (
-                <span className="flex items-center gap-2">
-                  <span className="h-2 w-2 shrink-0 rounded-full bg-[var(--color-error)]" aria-hidden="true" />
-                  Recording {formatSeconds(speech.seconds)}. Tap to stop.
-                </span>
-              ) : speech.transcribing ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden="true" />
-                  {voiceSlow ? 'Still working. Your connection seems slow, please keep this page open.' : 'Writing down what you said...'}
-                </span>
-              ) : text ? (
-                <button type="button" onClick={startOver} className="rounded px-1.5 py-1 font-medium hover:text-[var(--color-primary-dark)]">Clear</button>
-              ) : speech.supported ? 'Type, or tap the microphone and talk.' : 'Type your idea.'}
+          {recording ? (
+            <div className="border-t border-[var(--color-border)]">
+              <RecordingPanel speech={speech} slow={voiceSlow} />
             </div>
-            {speech.supported && (
-              <button
-                type="button"
-                onClick={speech.toggle}
-                disabled={speech.transcribing}
-                aria-label={speech.listening ? 'Stop recording' : 'Talk instead of typing'}
-                className={clsx(
-                  'flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-50',
-                  speech.listening
-                    ? 'animate-pulse bg-[var(--color-error)] text-white'
-                    : 'bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)] hover:bg-[var(--color-primary-light)]',
+          ) : (
+            <div className="flex min-h-12 items-center justify-between gap-2 pb-2 pl-3 pr-2">
+              <div className="min-w-0 text-sm text-[var(--color-text-secondary)]">
+                {hasText && (
+                  <button type="button" onClick={startOver} className="rounded px-1.5 py-1 font-medium hover:text-[var(--color-primary-dark)]">Clear</button>
                 )}
-              >
-                {speech.listening ? <Square size={14} fill="currentColor" aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
-              </button>
-            )}
-          </div>
+              </div>
+              {speech.supported && (
+                <button
+                  type="button"
+                  onClick={() => void speech.start()}
+                  aria-label={hasText ? 'Talk to add more' : 'Talk instead of typing'}
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)] transition-colors hover:bg-[var(--color-primary-light)]"
+                >
+                  <Mic size={20} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
         <div className="mt-1 flex items-center justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
           {fieldError ? (
             <span id="idea-error" role="alert" className="text-sm text-[var(--color-error)]">{fieldError}</span>
           ) : <span />}
-          <span id="idea-count" className={remaining < 100 ? 'text-[var(--color-error)]' : ''}>
-            {remaining} characters left
-          </span>
+          <span id="idea-count" aria-live="polite">{showActions ? countText(text) : ''}</span>
         </div>
+        {speech.reachedLimit && !recording && (
+          <p role="status" className="mt-1 text-xs text-[var(--color-text-secondary)]">Recording stopped at 5 minutes. Everything you said is kept.</p>
+        )}
         {speech.error && (
           <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-red-700">
             <span>{speech.error} You can also type your idea.</span>
@@ -1050,37 +1094,40 @@ export function CapturePage() {
             {limitNotice}
           </p>
         )}
-        <fieldset className="mt-4">
-          <legend className="text-sm font-semibold text-[var(--color-text-primary)]">Write for</legend>
-          <div className="mt-1 flex flex-wrap gap-x-5 gap-y-2">
-            {PLATFORMS.map((p) => {
-              const on = platforms.includes(p.id)
-              return (
-                <label key={p.id} className="flex items-center gap-2 text-sm text-[var(--color-text-primary)]">
-                  <input type="checkbox" checked={on} onChange={() => togglePlatform(p.id)}
-                    disabled={on && platforms.length === 1} className="h-4 w-4 accent-[var(--color-primary-dark)]" />
-                  <PlatformLogo platform={p.id} />
-                  {p.name}
-                </label>
-              )
-            })}
-          </div>
-          <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-            At least one. Choose what is ticked at the start in <Link to="/dashboard/settings" className="underline">Settings</Link>.
-          </p>
-        </fieldset>
-        {/* Side by side (owner, 25 Nov 2026). */}
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button type="button" className={outlineBtn} onClick={saveForLater} disabled={!online || savingLater}>
-            {savingLater ? 'Saving...' : 'Save for later'}
-          </button>
-          <button type="button" className={primaryBtn} onClick={makePosts} disabled={!online || savingLater}>
-            Draft my post
-          </button>
-        </div>
+        {showActions && (
+          <>
+            {/* Where it goes comes from Settings (owner, 5 Dec 2026, HPD-187). */}
+            {defaultPlatforms.isSuccess && (platforms.length ? (
+              <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-[var(--color-text-primary)]">
+                <span className="text-[var(--color-text-secondary)]">Posting to</span>
+                {platforms.map((id) => (
+                  <span key={id} className="inline-flex items-center gap-1.5 font-semibold">
+                    <PlatformLogo platform={id} /> {PLATFORMS.find((x) => x.id === id)?.name}
+                  </span>
+                ))}
+                <Link to="/dashboard/settings" className="text-xs text-[var(--color-text-secondary)] underline">Change in Settings</Link>
+              </p>
+            ) : (
+              <p role="status" className="mt-4 text-sm text-[var(--color-text-primary)]">
+                <Link to="/dashboard/settings" className="font-semibold underline">Choose at least one publishing platform in Settings to continue.</Link>
+              </p>
+            ))}
+            {/* Side by side (owner, 25 Nov 2026). */}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button type="button" className={outlineBtn} onClick={saveForLater} disabled={!online || savingLater}>
+                {savingLater ? 'Saving...' : 'Save for later'}
+              </button>
+              <button type="button" className={primaryBtn} onClick={makePosts}
+                disabled={!online || savingLater || (defaultPlatforms.isSuccess && !platforms.length)}>
+                Draft my post
+              </button>
+            </div>
+          </>
+        )}
+        {/* Shown only when a daily limit is actually reached. */}
         <div className="mt-1 flex flex-wrap justify-between gap-x-3">
           {speech.supported ? <LeftToday action="voice" /> : <span />}
-          <LeftToday action="draft" />
+          {hasText && <LeftToday action="draft" />}
         </div>
       </Card>
     </div>

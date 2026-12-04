@@ -10,18 +10,18 @@ const WHAT: Record<LimitedAction, [string, string]> = {
   voice: ['voice recording', 'voice recordings'],
 }
 
-/** "3 of 5 new drafts left today", or when none are left, the time more become available. */
+/**
+ * Shown only when a daily limit is actually reached, with the time more become available.
+ * Owner, 5 Dec 2026 (HPD-187): no "3 of 5 left today" counters while there is room.
+ */
 export function LeftToday({ action, className = '' }: { action: LimitedAction; className?: string }) {
   const { data } = useAllowances()
   const a = data?.[action]
-  if (!a) return null
-  const left = Math.max(0, a.per_day - a.used)
-  const [one, many] = WHAT[action]
+  if (!a || a.used < a.per_day) return null
+  const [, many] = WHAT[action]
   return (
-    <p className={`text-xs ${left ? 'text-[var(--color-text-secondary)]' : 'text-amber-800'} ${className}`}>
-      {left
-        ? `${left} of ${a.per_day} ${a.per_day === 1 ? one : many} left today`
-        : `No ${many} left today. You can do more ${whenAvailable(a.next_at)}.`}
+    <p className={`text-xs text-amber-800 ${className}`}>
+      No {many} left today. You can do more {whenAvailable(a.next_at)}.
     </p>
   )
 }
