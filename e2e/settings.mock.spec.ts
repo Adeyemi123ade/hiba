@@ -66,24 +66,11 @@ test('Settings opens over the page, one topic at a time, with back and close', a
 
 test('Escape closes; an unsaved change asks first', async ({ page }) => {
   await start(page)
-  const isPhone = test.info().project.name === 'phone'
-  if (isPhone) {
-    // On a phone the back key steps back through the screens, so arrive from the screen above.
-    await page.goto('/dashboard/home?settings=content')
-    await panel(page).getByRole('link', { name: /Your goals/ }).click()
-  } else {
-    await page.goto('/dashboard/home?settings=q-goals')
-  }
+  await page.goto('/dashboard/home?settings=q-goals')
   await expect(panel(page)).toHaveAccessibleName('Your goals')
   await panel(page).getByRole('group').getByRole('button').first().click()
 
-  // The Back arrow is for computers only; phones use their own back key (HPD-202).
-  if (isPhone) {
-    await expect(panel(page).getByRole('button', { name: 'Back' })).toBeHidden()
-    await page.goBack()
-  } else {
-    await panel(page).getByRole('button', { name: 'Back' }).click()
-  }
+  await panel(page).getByRole('button', { name: 'Back' }).click()
   await expect(page.getByRole('alertdialog', { name: 'You have an unsaved change' })).toBeVisible()
   await page.getByRole('button', { name: 'Stay' }).click()
   await expect(panel(page)).toHaveAccessibleName('Your goals')

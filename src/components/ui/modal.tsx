@@ -14,7 +14,7 @@ interface ModalProps {
   backdrop?: 'dim' | 'dark'
   /**
    * 'sheet' rises from the bottom on phones and is centred on larger screens.
-   * 'side' fills a phone screen and is a panel on the left on larger screens (Settings, HPD-194; left since HPD-202).
+   * 'side' fills a phone screen and is a panel on the right on larger screens (Settings, HPD-194).
    */
   placement?: 'center' | 'sheet' | 'side'
   className?: string
@@ -75,7 +75,7 @@ export function Modal({
       className={clsx(
         'm-0 hidden h-full max-h-none w-full max-w-none bg-transparent open:flex',
         placement === 'sheet' ? 'items-end justify-center p-0 sm:items-center sm:p-4'
-          : placement === 'side' ? 'items-stretch justify-start p-0' : 'items-center justify-center p-4',
+          : placement === 'side' ? 'items-stretch justify-end p-0' : 'items-center justify-center p-4',
         backdrop === 'dark' ? 'backdrop:bg-black/90' : 'backdrop:bg-black/40',
       )}
     >
