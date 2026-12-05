@@ -64,7 +64,7 @@ export function AuthPage() {
      <div className="flex w-full max-w-md flex-col items-stretch gap-3 sm:gap-4">
       <title>{HEADINGS[mode]} · Hiba</title>
       <meta name="robots" content="noindex" />
-      <h1 className="text-center text-2xl font-bold text-[var(--color-text-primary)] sm:text-3xl">{HEADINGS[mode]}</h1>
+      <h1 className="text-center text-xl font-bold text-[var(--color-text-primary)] sm:text-2xl">{HEADINGS[mode]}</h1>
 
       {notice && (
         <p role="status" className="w-full rounded-lg bg-[var(--color-primary-soft)] px-3 py-2 text-sm text-[var(--color-primary-dark)]">

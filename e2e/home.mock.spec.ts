@@ -23,7 +23,7 @@ function post(status: string, body: string, extra: Row = {}): Row {
 
 async function start(page: Page, posts: Row[]) {
   const db: Tables = {
-    profiles: [{ id: ME.id, first_name: 'Sulaimon', preferred_name: 'Sulaimon', onboarding: {}, onboarding_completed: true, draft_platforms: ['linkedin'] }],
+    profiles: [{ id: ME.id, first_name: 'Sulaimon', preferred_name: 'sulaimon', onboarding: {}, onboarding_completed: true, draft_platforms: ['linkedin'] }],
     ideas: posts.map((p) => ({ id: p.idea_id, user_id: ME.id, body: p.body, created_at: p.created_at, posts: [] })),
     posts, post_comments: [], post_versions: [], angles: [], notifications: [], images: [],
     linkedin_connections: [{ user_id: ME.id, member_id: 'm1', name: 'Sulaimon', expires_at: hoursFromNow(24 * 30), created_at: hoursFromNow(-100) }],
@@ -52,7 +52,8 @@ const filled = () => [
 test('Home: greeting, Share your idea, one card per kind of work, last published', async ({ page }) => {
   await start(page, filled())
   await page.goto('/dashboard/home')
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Sulaimon')
+  // Saved as "sulaimon": shown with a capital first letter (HPD-198).
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(', Sulaimon')
   await expect(page.getByText('Let the world hear a real moment or experience from your day that is worth sharing.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Share your idea' })).toBeVisible()
   await expect(page.getByText(/Talk for a minute|Record an idea\b.*Talk/)).toHaveCount(0)

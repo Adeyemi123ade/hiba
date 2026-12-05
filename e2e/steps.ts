@@ -14,6 +14,8 @@ export async function completeOnboarding(page: Page) {
   await expect(page).toHaveURL(/\/onboarding/)
   const start = page.getByRole('button', { name: /build your profile/i })
   await expect(start).toBeVisible()
+  // Brand Identity Manager positioning (HPD-198).
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Meet Hiba, your AI Brand Identity Manager.')
   // The terms box shows only when they were not accepted at sign-up (staging accounts accept them then).
   const terms = page.getByRole('checkbox')
   if (await terms.isVisible()) await terms.check()

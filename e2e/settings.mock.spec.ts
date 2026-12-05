@@ -9,7 +9,7 @@ async function start(page: Page) {
   const db: Tables = {
     profiles: [{
       id: ME.id, first_name: 'Ada', last_name: 'Tester', preferred_name: 'Ada', onboarding_completed: true, draft_platforms: ['linkedin'],
-      onboarding: { preferredName: 'Ada', craft: 'Engineer', goals: ['Grow my audience'] },
+      onboarding: { preferredName: 'Ada', craft: 'Engineer', goals: ['Grow my audience'], frequency: '3-5-times-per-week', approval: 'i-will-review-every-post' },
     }],
     ideas: [], posts: [], post_comments: [], post_versions: [], angles: [], notifications: [], images: [], linkedin_connections: [],
   }
@@ -34,24 +34,25 @@ test('Settings opens over the page, one topic at a time, with back and close', a
   await expect(page).toHaveURL(/\/dashboard\/calendar\?settings=menu$/)
   await expect(panel(page)).toHaveAccessibleName('Settings')
   const rows = panel(page).getByRole('list').getByRole('link')
-  await expect(rows).toHaveCount(6)
+  await expect(rows).toHaveCount(7)
   for (const [title, line] of [
     ['Profile', 'Your name and sign out'], ['Your voice', 'How I sound when I write for you'],
-    ['Publishing', 'Where, how often and who approves'], ['Accounts', 'LinkedIn, X and Substack'],
-    ['Notifications', 'What I tell you about'], ['Your data', 'Download it or delete your account'],
+    ['Content and drafting', 'Goals, audience, tone, topics and comments'], ['Posting rhythm', 'How often, which days and when'],
+    ['Accounts', 'Your LinkedIn connection'], ['Notifications', 'What I tell you about'], ['Your data', 'Download it or delete your account'],
   ]) await expect(panel(page).getByRole('link', { name: new RegExp(title) })).toContainText(line)
   await expect(panel(page).getByRole('textbox')).toHaveCount(0)
 
-  // Two levels down, then back up the same way.
+  // Every answer is a card with its saved answer and an arrow (no Edit buttons), opening one question.
   await panel(page).getByRole('link', { name: /Your voice/ }).click()
   await expect(panel(page)).toHaveAccessibleName('Your voice')
-  await panel(page).getByRole('link', { name: /About you/ }).click()
-  await expect(page).toHaveURL(/settings=about/)
-  await expect(panel(page).getByText('Who you are. I use this in every draft.')).toBeVisible()
-  await expect(panel(page).getByRole('button', { name: 'Edit Preferred name' })).toBeVisible()
-  await expect(panel(page).getByRole('button', { name: 'Edit Your goals' })).toHaveCount(0)
+  await expect(panel(page).getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+  await expect(panel(page).getByRole('link', { name: /Your profession/ })).toContainText('Engineer')
+  await panel(page).getByRole('link', { name: /Preferred name/ }).click()
+  await expect(page).toHaveURL(/settings=q-preferredName/)
+  await expect(panel(page)).toHaveAccessibleName('Preferred name')
+  await expect(panel(page).getByRole('textbox', { name: 'Preferred name' })).toHaveValue('Ada')
 
-  await panel(page).getByRole('button', { name: 'Back' }).click()
+  await panel(page).getByRole('button', { name: 'Cancel' }).click()
   await expect(panel(page)).toHaveAccessibleName('Your voice')
   await page.goBack()
   await expect(panel(page)).toHaveAccessibleName('Settings')
@@ -65,17 +66,16 @@ test('Settings opens over the page, one topic at a time, with back and close', a
 
 test('Escape closes; an unsaved change asks first', async ({ page }) => {
   await start(page)
-  await page.goto('/dashboard/home?settings=content')
-  await expect(panel(page)).toHaveAccessibleName('What you write about')
-  await panel(page).getByRole('button', { name: 'Edit Your goals' }).click()
-  await panel(page).getByRole('button', { name: 'Save' }).waitFor()
-  await panel(page).getByRole('button', { name: /Build authority|Grow my audience|Add my own goal/ }).first().click()
+  await page.goto('/dashboard/home?settings=q-goals')
+  await expect(panel(page)).toHaveAccessibleName('Your goals')
+  await panel(page).getByRole('group').getByRole('button').first().click()
 
   await panel(page).getByRole('button', { name: 'Back' }).click()
   await expect(page.getByRole('alertdialog', { name: 'You have an unsaved change' })).toBeVisible()
   await page.getByRole('button', { name: 'Stay' }).click()
-  await expect(panel(page)).toHaveAccessibleName('What you write about')
+  await expect(panel(page)).toHaveAccessibleName('Your goals')
   await panel(page).getByRole('button', { name: 'Cancel' }).click()
+  await expect(panel(page)).toHaveAccessibleName('Content and drafting')
 
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -88,6 +88,10 @@ test('old Settings links and links from other pages open the right screen', asyn
   await expect(page).toHaveURL(/\/dashboard\/home\?settings=accounts$/)
   await expect(panel(page)).toHaveAccessibleName('Accounts')
   await expect(panel(page).getByRole('heading', { name: 'LinkedIn' })).toBeVisible()
+  // LinkedIn only for testing; X and Facebook are greyed out as Coming soon; Substack is gone.
+  await expect(panel(page).getByRole('list', { name: 'Coming soon' })).toContainText('X')
+  await expect(panel(page).getByRole('list', { name: 'Coming soon' })).toContainText('Facebook')
+  await expect(panel(page).getByText('Substack')).toHaveCount(0)
 
   await page.goto('/dashboard/home?settings=data')
   await expect(panel(page).getByRole('heading', { name: 'Download your data' })).toBeVisible()
@@ -95,4 +99,34 @@ test('old Settings links and links from other pages open the right screen', asyn
 
   await page.goto('/dashboard/home?settings=profile')
   await expect(panel(page).getByRole('button', { name: 'Sign out' })).toBeVisible()
+})
+
+test('Content and drafting: tone, topics and follow-up comments with their own heading (HPD-196)', async ({ page }) => {
+  await start(page)
+  await page.goto('/dashboard/home?settings=content')
+  await expect(panel(page).getByText('What do you like writing about, why, and for whom.')).toBeVisible()
+  await expect(panel(page).getByRole('link', { name: /Your tone/ })).toBeVisible()
+  await expect(panel(page).getByRole('link', { name: /Topics you write about/ })).toBeVisible()
+  await expect(panel(page).getByText(/vibe/i)).toHaveCount(0)
+  await panel(page).getByRole('link', { name: /Follow-up comments/ }).click()
+  await expect(panel(page).getByText('Posts with follow-up comments can attract deeper conversations.', { exact: false })).toBeVisible()
+  await expect(panel(page).getByRole('switch', { name: 'Write follow-up comments' })).toHaveAttribute('aria-checked', 'true')
+})
+
+test('Posting rhythm: posts per week, preferred days, exact time and autopilot in one card (HPD-196)', async ({ page }) => {
+  const db = await start(page)
+  await page.goto('/dashboard/home?settings=rhythm')
+  await expect(panel(page)).toHaveAccessibleName('Posting rhythm')
+  // The earlier "3-5 times per week" answer reads as 4 a week.
+  await expect(panel(page).getByText('4 a week')).toBeVisible()
+  await panel(page).getByLabel('Posts per week').fill('2')
+  await panel(page).getByRole('button', { name: 'Sat' }).click()
+  await panel(page).getByLabel(/Preferred time/).fill('07:30')
+  await panel(page).getByRole('switch', { name: 'Autopilot' }).click()
+  await panel(page).getByRole('button', { name: 'Save rhythm' }).click()
+  await expect(panel(page).getByRole('button', { name: 'Save rhythm' })).toBeDisabled()
+  const saved = db.profiles[0].onboarding as Record<string, unknown>
+  expect(saved.frequency).toBe('2')
+  expect(saved.approval).toBe('publish-automatically')
+  expect(saved.workingPrefs).toEqual(expect.arrayContaining(['postingTime=07:30', 'postingDays=mon,tue,wed,thu,fri,sat']))
 })

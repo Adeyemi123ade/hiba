@@ -8,30 +8,49 @@ import { useLocation, type To } from 'react-router-dom'
 export const SETTINGS_PARAM = 'settings'
 export const SETTINGS_MENU = 'menu'
 
-/** Screens, each with the screen it sits under. */
+/** Screens, each with the screen it sits under (HPD-194, regrouped in HPD-196). */
 export const SETTINGS_PARENT: Record<string, string | null> = {
   menu: null,
   profile: 'menu',
   voice: 'menu',
-  about: 'voice',
   hearing: 'voice',
-  content: 'voice',
-  publishing: 'menu',
-  platforms: 'publishing',
-  rhythm: 'publishing',
-  approval: 'publishing',
-  comments: 'publishing',
+  content: 'menu',
+  drafting: 'content',
+  comments: 'content',
+  rhythm: 'menu',
   accounts: 'menu',
   notifications: 'menu',
   data: 'menu',
+}
+
+/** One question per screen (q-<question id>), under the card list it is on. */
+export const QUESTION_PARENT: Record<string, string> = {
+  preferredName: 'voice', craft: 'voice', intro: 'voice', writingSample: 'voice',
+  goals: 'content', audience: 'content', tone: 'content', topics: 'content',
+}
+export const VOICE_QUESTIONS = ['preferredName', 'craft', 'intro', 'writingSample']
+export const CONTENT_QUESTIONS = ['goals', 'audience', 'tone', 'topics']
+
+/** Screens that moved in HPD-196, so earlier links still open the right place. */
+const MOVED: Record<string, string> = { publishing: 'rhythm', approval: 'rhythm', platforms: 'accounts', about: 'voice' }
+
+function known(id: string): string | null {
+  if (id in SETTINGS_PARENT) return id
+  if (MOVED[id]) return MOVED[id]
+  if (id.startsWith('q-') && QUESTION_PARENT[id.slice(2)]) return id
+  return null
+}
+
+/** The screen above this one, or null on the first screen. */
+export function parentOf(id: string): string | null {
+  return id.startsWith('q-') ? QUESTION_PARENT[id.slice(2)] ?? 'menu' : SETTINGS_PARENT[id] ?? null
 }
 
 /** The open screen, or null when Settings is closed. Unknown names open the first screen. */
 export function openScreen(search: string): string | null {
   const params = new URLSearchParams(search)
   if (!params.has(SETTINGS_PARAM)) return null
-  const id = params.get(SETTINGS_PARAM) ?? ''
-  return id in SETTINGS_PARENT ? id : SETTINGS_MENU
+  return known(params.get(SETTINGS_PARAM) ?? '') ?? SETTINGS_MENU
 }
 
 /** The same page's query, with Settings on `screen` (or closed when null). Other filters are kept. */
@@ -64,6 +83,5 @@ const OLD_SECTIONS: Record<string, string> = {
 export function screenForOldAddress(rest: string, hash: string): string {
   const fromHash = OLD_SECTIONS[hash.replace(/^#/, '')]
   if (fromHash) return fromHash
-  const id = rest.replace(/^\/+|\/+$/g, '')
-  return id in SETTINGS_PARENT ? id : SETTINGS_MENU
+  return known(rest.replace(/^\/+|\/+$/g, '')) ?? SETTINGS_MENU
 }

@@ -11,6 +11,7 @@
 // Deploy:  npx supabase functions deploy generate-drafts --project-ref dyqmzgebcbalboecncjv
 // Secret:  npx supabase secrets set OPENAI_API_KEY=... --project-ref dyqmzgebcbalboecncjv
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { withOrigin } from '../_shared/cors.ts'
 // ---------- usage and limits (copy of ../_shared/usage.ts) ----------
 // Kept inside this file so the function can be pasted into the Supabase dashboard as one file.
 // If you change ../_shared/usage.ts, change this copy too.
@@ -152,18 +153,7 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
-// Only Hiba's own addresses may call this from a browser (secret APP_ORIGINS, comma-separated,
-// the same one LinkedIn sign-in uses). If it is not set, any address is allowed, as before.
-// Every request also needs the person's login token, so this is an extra layer, not the only one.
-const CORS_ORIGINS = (Deno.env.get('APP_ORIGINS') ?? Deno.env.get('ALLOWED_ORIGIN') ?? '')
-  .split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)
-function withOrigin(res: Response, origin: string | null): Response {
-  const headers = new Headers(res.headers)
-  headers.set('Access-Control-Allow-Origin',
-    !CORS_ORIGINS.length ? '*' : origin && CORS_ORIGINS.includes(origin) ? origin : CORS_ORIGINS[0])
-  headers.set('Vary', 'Origin')
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
-}
+// Which addresses may call this from a browser: _shared/cors.ts (secret APP_ORIGINS).
 
 type ErrorCode =
   | 'bad_request' | 'unauthorized' | 'not_found' | 'rate_limited' | 'not_configured' | 'ai_failed' | 'server_error'
@@ -301,6 +291,9 @@ function parseDrafts(raw: string, wanted: readonly Platform[]): Drafts | null {
 }
 
 const PLATFORMS = ['linkedin', 'x', 'substack'] as const
+// New drafts are written for LinkedIn only during testing (owner, 5 Dec 2026, HPD-196). Rewrites of
+// earlier X or Substack drafts still work; nothing already saved is changed.
+const NEW_DRAFT_PLATFORMS: readonly string[] = ['linkedin']
 type Platform = (typeof PLATFORMS)[number]
 const PLATFORM_NAMES: Record<Platform, string> = { linkedin: 'LinkedIn post', x: 'X thread', substack: 'Substack article' }
 const GUIDANCE_MAX = 300
@@ -1229,7 +1222,8 @@ async function handle(req: Request, run: Run): Promise<Response> {
       if (!Array.isArray(input.platforms)) return fail(400, 'bad_request')
       const list = PLATFORMS.filter((p) => input.platforms.includes(p))
       if (!list.length || list.length !== new Set(input.platforms).size) return fail(400, 'bad_request')
-      requested = list
+      requested = list.filter((p) => NEW_DRAFT_PLATFORMS.includes(p))
+      if (!requested.length) requested = ['linkedin']
     }
     // Strip control characters; the text is only ever placed inside <change> tags.
     guidance = [...str(input?.guidance, GUIDANCE_MAX)]
@@ -1339,7 +1333,8 @@ async function handle(req: Request, run: Run): Promise<Response> {
     .from('profiles').select('preferred_name, onboarding, draft_platforms').eq('id', userId).maybeSingle()
   // Before migration 0019 there is no platform setting yet.
   if (profileError) ({ data: profile } = await db.from('profiles').select('preferred_name, onboarding').eq('id', userId).maybeSingle())
-  const savedDefault = Array.isArray(profile?.draft_platforms) ? PLATFORMS.filter((p) => profile.draft_platforms.includes(p)) : []
+  const savedDefault = Array.isArray(profile?.draft_platforms)
+    ? PLATFORMS.filter((p) => profile.draft_platforms.includes(p) && NEW_DRAFT_PLATFORMS.includes(p)) : []
   const defaultPlatforms: Platform[] = savedDefault.length ? savedDefault : ['linkedin']
 
   // Their voice, for drafts, rewrites and comments (angles are summaries, so they skip it).

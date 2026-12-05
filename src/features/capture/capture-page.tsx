@@ -40,7 +40,6 @@ import {
 import { showSuccess } from '@/components/ui/show-success'
 import { PlatformLogo } from '@/components/ui/platform-logo'
 import { SwipeRow } from '@/components/ui/swipe-row'
-import { SettingsLink } from '@/features/settings/settings-link'
 
 type Phase = 'loading' | 'write' | 'working' | 'drafts'
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -75,10 +74,10 @@ async function autoSchedule(postId: string, workingPrefs: string | string[] | un
     const prefs = readPrefs(workingPrefs)
     const busy = (await fetchCalendarPosts(0))
       .filter((p) => p.status === 'scheduled' && p.scheduled_for).map((p) => new Date(p.scheduled_for!))
-    const slot = nextPostingSlot({ now: new Date(), postingTime: prefs.postingTime, timeZone: prefs.timezone, busy })
+    const slot = nextPostingSlot({ now: new Date(), postingTime: prefs.postingTime, timeZone: prefs.timezone, busy, days: prefs.postingDays })
     if (!slot) return { note: 'It could not be scheduled automatically. Choose a time below.' }
     const at = await schedulePost(postId, slot)
-    return { at, note: `Scheduled for ${formatWhen(at)}, your preferred posting time.` }
+    return { at, note: `Scheduled for ${formatWhen(at)}, your next preferred day and time.` }
   } catch {
     return { note: 'It could not be scheduled automatically. Choose a time below.' }
   }
@@ -113,7 +112,8 @@ export function CapturePage() {
   const [tab, setTab] = useState<Platform>('linkedin')
   // Where posts go is set in Settings only (owner, 5 Dec 2026, HPD-187): no second choice on this screen.
   const defaultPlatforms = useDraftPlatforms(Boolean(userId))
-  const platforms: Platform[] = defaultPlatforms.data ?? []
+  // LinkedIn only during testing (owner, 5 Dec 2026, HPD-196), whatever was saved earlier.
+  const platforms: Platform[] = defaultPlatforms.isSuccess ? ['linkedin'] : []
   const [adding, setAdding] = useState<Platform | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [copied, setCopied] = useState<'ok' | 'failed' | null>(null)
@@ -160,6 +160,8 @@ export function CapturePage() {
         return joined.slice(0, IDEA_MAX)
       })
     }, []),
+    // Kept on this device until its text arrives (HPD-197).
+    { keepAs: userId ? `${userId}:capture-idea` : null },
   )
 
   // From Home (HPD-191): "Record an idea" starts the microphone, "Type it instead" puts the cursor in the box.
@@ -1059,7 +1061,9 @@ export function CapturePage() {
             aria-invalid={Boolean(fieldError)}
             aria-describedby={fieldError ? 'idea-error idea-count' : 'idea-count'}
             placeholder={speech.supported ? 'Type or tap the microphone to talk.' : 'Type your idea.'}
-            className="min-h-[170px] w-full resize-y rounded-t-[var(--radius-md)] bg-transparent p-3 text-[var(--color-text-primary)] focus:outline-none"
+            // Smaller box (owner, 5 Dec 2026, HPD-198); while recording it shrinks so the waveform and Stop stay in view on phones.
+            className={clsx('w-full resize-y rounded-t-[var(--radius-md)] bg-transparent p-3 text-[var(--color-text-primary)] focus:outline-none',
+              recording ? 'min-h-[64px]' : 'min-h-[110px] sm:min-h-[130px]')}
           />
           {recording ? (
             <div className="border-t border-[var(--color-border)]">
@@ -1098,7 +1102,10 @@ export function CapturePage() {
           <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-red-700">
             <span>{speech.error} You can also type your idea.</span>
             {speech.canRetry && (
-              <button type="button" className={outlineBtn} onClick={speech.retry} disabled={!online}>Try again</button>
+              <>
+                <button type="button" className={outlineBtn} onClick={speech.retry} disabled={!online || speech.transcribing}>Retry transcription</button>
+                <button type="button" className="text-sm font-semibold text-[var(--color-text-secondary)] underline" onClick={speech.removeRecording}>Remove recording</button>
+              </>
             )}
           </div>
         )}
@@ -1118,13 +1125,8 @@ export function CapturePage() {
                     <PlatformLogo platform={id} /> {PLATFORMS.find((x) => x.id === id)?.name}
                   </span>
                 ))}
-                <SettingsLink screen="platforms" className="text-xs text-[var(--color-text-secondary)] underline">Change in Settings</SettingsLink>
               </p>
-            ) : (
-              <p role="status" className="mt-4 text-sm text-[var(--color-text-primary)]">
-                <SettingsLink screen="platforms" className="font-semibold underline">Choose at least one publishing platform in Settings to continue.</SettingsLink>
-              </p>
-            ))}
+            ) : null)}
             {/* Side by side (owner, 25 Nov 2026). */}
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button type="button" className={outlineBtn} onClick={saveForLater} disabled={!online || savingLater}>

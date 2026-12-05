@@ -20,9 +20,9 @@ import {
 type Phase = 'welcome' | 'steps' | 'summary' | 'building' | 'done'
 
 const primaryBtn =
-  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-primary-dark)] px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-[#126a32] disabled:opacity-60'
+  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-primary-dark)] px-5 py-2.5 text-[15px] font-semibold text-white transition-colors hover:bg-[#126a32] disabled:opacity-60'
 const outlineBtn =
-  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-primary)] px-5 py-3 text-base font-medium text-[var(--color-primary-dark)] hover:bg-[var(--color-bg-light-green)]'
+  'inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] border border-[var(--color-primary)] px-4 py-2.5 text-[15px] font-medium text-[var(--color-primary-dark)] hover:bg-[var(--color-bg-light-green)]'
 
 const BUILD_ROWS = [
   { icon: FileText, title: 'Preparing your first content workspace...', text: 'Getting everything in place for you.' },
@@ -332,16 +332,18 @@ export function OnboardingPage() {
 
       <main className="mx-auto max-w-xl px-4 pt-8">
         {phase === 'welcome' && (
-          <section className="flex flex-col gap-6 text-center sm:text-left">
-            <h1 className="text-3xl font-bold leading-tight text-[var(--color-ink)] sm:text-4xl">
-              Meet Hiba, your AI partner for your <span className="text-[var(--color-primary)]">personal brand journey.</span>
+          <section className="flex flex-col gap-5 text-center sm:text-left">
+            {/* Brand Identity Manager positioning (owner, 5 Dec 2026, HPD-198); a calmer heading size. */}
+            <h1 className="text-2xl font-bold leading-snug text-[var(--color-ink)] sm:text-[28px]">
+              Meet Hiba, your AI <span className="text-[var(--color-primary-dark)]">Brand Identity Manager.</span>
             </h1>
-            <p className="text-[var(--color-text-secondary)]">
-              Every professional has valuable experiences worth sharing. My job is to help you capture them, shape them into meaningful stories, and build a reputation you are proud of.
+            <p className="text-[15px] leading-relaxed text-[var(--color-text-secondary)]">
+              I help you manage your brand presence: I capture what you learn at work, shape it in your own voice, and keep you
+              consistent and connected with the right people, without spending all your time on social media.
             </p>
-            <ul className="flex flex-col gap-4 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 text-left">
-              {[{ icon: Target, t: 'Share your journey', d: 'Capture moments, ideas, and lessons that matter.' },
-                { icon: Sparkles, t: 'Let Hiba do the heavy lifting', d: 'I will turn your experiences into content that connects and inspires.' }].map(({ icon: Icon, t, d }) => (
+            <ul className="flex flex-col gap-4 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-left">
+              {[{ icon: Target, t: 'Capture what matters', d: 'Moments, ideas and lessons from your work, by voice or text.' },
+                { icon: Sparkles, t: 'A steady, recognisable presence', d: 'I keep your brand consistent and in your voice, so you can focus on your work.' }].map(({ icon: Icon, t, d }) => (
                 <li key={t} className="flex items-start gap-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]"><Icon size={20} aria-hidden="true" /></span>
                   <span><span className="block font-semibold text-[var(--color-ink)]">{t}</span><span className="text-sm text-[var(--color-text-secondary)]">{d}</span></span>
@@ -364,23 +366,23 @@ export function OnboardingPage() {
 
         {phase === 'steps' && (
           <form onSubmit={(e) => { e.preventDefault(); void next() }}
-            className="rounded-[var(--radius-xl)] sm:border sm:border-[var(--color-border)] sm:bg-[var(--color-surface)] sm:p-8">
+            className="rounded-[var(--radius-xl)] sm:border sm:border-[var(--color-border)] sm:bg-[var(--color-surface)] sm:p-7">
             <div className="flex flex-col items-center text-center">
-              <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]">
-                <StepIcon size={30} aria-hidden="true" />
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]">
+                <StepIcon size={24} aria-hidden="true" />
               </span>
-              <h1 className="mt-5 text-2xl font-bold text-[var(--color-ink)] sm:text-3xl">{step.title}</h1>
+              <h1 className="mt-4 text-xl font-bold text-[var(--color-ink)] sm:text-2xl">{step.title}</h1>
               <p className="mt-2 text-sm text-[var(--color-text-secondary)]">{step.description}</p>
             </div>
 
-            <p className="mb-2 mt-7 text-sm font-semibold text-[var(--color-ink)]">
+            <p className="mb-2 mt-5 text-sm font-semibold text-[var(--color-ink)]">
               {step.label}{!step.required && ' (optional)'}
             </p>
             <StepInput key={step.id} step={step} value={value}
               onChange={(v) => { setError(null); setAnswers({ ...answers, [step.id]: v }) }}
               onSubmit={() => void next()} />
 
-            <div className="mt-6 flex items-start gap-3 rounded-[var(--radius-lg)] bg-[var(--color-bg-light-green)] p-4">
+            <div className="mt-5 flex items-start gap-3 rounded-[var(--radius-lg)] bg-[var(--color-bg-light-green)] p-3.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]">
                 <ShieldCheck size={18} aria-hidden="true" />
               </span>
@@ -401,7 +403,8 @@ export function OnboardingPage() {
                   Skip for now
                 </button>
               )}
-              <button type="submit" disabled={saving} className={clsx(primaryBtn, 'flex-1')}>
+              {/* A balanced primary button (HPD-198): full width on phones, its own size on computers. */}
+              <button type="submit" disabled={saving} className={clsx(primaryBtn, 'flex-1 sm:ml-auto sm:flex-none sm:min-w-44')}>
                 {saving
                   ? slow ? 'Still saving... slow connection' : 'Saving...'
                   : editingFromSummary ? 'Save and review' : isLast ? 'Review my answers' : 'Continue'}
@@ -420,7 +423,7 @@ export function OnboardingPage() {
           <section className="rounded-[var(--radius-xl)] sm:border sm:border-[var(--color-border)] sm:bg-[var(--color-surface)] sm:p-8">
             <div className="flex flex-col items-center text-center">
               <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]"><BadgeCheck size={30} aria-hidden="true" /></span>
-              <h1 className="mt-5 text-2xl font-bold text-[var(--color-ink)] sm:text-3xl">Check your answers</h1>
+              <h1 className="mt-4 text-xl font-bold text-[var(--color-ink)] sm:text-2xl">Check your answers</h1>
               <p className="mt-2 text-sm text-[var(--color-text-secondary)]">This is how Hiba will write and plan for you. Change anything before you finish.</p>
             </div>
             <dl className="mt-6 divide-y divide-[var(--color-border)]">
@@ -458,7 +461,7 @@ export function OnboardingPage() {
           <section className="rounded-[var(--radius-xl)] sm:border sm:border-[var(--color-border)] sm:bg-[var(--color-surface)] sm:p-8">
             <div className="flex flex-col items-center text-center">
               <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]"><Sparkles size={30} aria-hidden="true" /></span>
-              <h1 className="mt-5 text-2xl font-bold text-[var(--color-ink)] sm:text-3xl">Building your workspace</h1>
+              <h1 className="mt-4 text-xl font-bold text-[var(--color-ink)] sm:text-2xl">Building your workspace</h1>
               <p className="mt-2 text-sm text-[var(--color-text-secondary)]">This will not take long. We are setting things up so Hiba can start working for you.</p>
             </div>
             <ul className="mt-6 divide-y divide-[var(--color-border)]" role="status" aria-live="polite">
@@ -488,7 +491,7 @@ export function OnboardingPage() {
         {phase === 'done' && (
           <section className="flex flex-col items-center gap-5 rounded-[var(--radius-xl)] py-6 text-center sm:border sm:border-[var(--color-border)] sm:bg-[var(--color-surface)] sm:p-10">
             <span className="flex h-24 w-24 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]"><BadgeCheck size={52} aria-hidden="true" /></span>
-            <h1 className="text-3xl font-bold text-[var(--color-ink)] sm:text-4xl">Everything is ready.</h1>
+            <h1 className="text-2xl font-bold text-[var(--color-ink)] sm:text-[28px]">Everything is ready.</h1>
             <p className="max-w-sm text-[var(--color-text-secondary)]">
               From this point forward, simply capture what happens in your day. Hiba will help transform those moments into content that reflects your experience, your expertise, and your voice.
             </p>

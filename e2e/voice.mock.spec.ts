@@ -1,7 +1,7 @@
 // Voice in a real browser with a simulated microphone (HPD-187, HPD-188): record, pause, resume, stop,
 // the 5 minute limit, and talking into a draft without losing its text. Transcription is a stand-in.
 import { expect, test, type Page } from '@playwright/test'
-import { fakeSupabase, signInBefore, type Fake } from './fake-supabase'
+import { HANDLED, fakeSupabase, signInBefore, type Fake } from './fake-supabase'
 import { newId, type Row, type Tables } from './fake-db'
 
 test.use({
@@ -100,4 +100,54 @@ test('talking into a draft adds to it and never deletes what is there', async ({
   await page.getByRole('button', { name: 'Stop' }).click()
   await expect(page.locator('#draft-text')).toHaveValue(`${DRAFT} The idea.`)
   await expect.poll(() => db.posts[0].body, { timeout: 10_000 }).toBe(`${DRAFT} The idea.`)
+})
+
+test('a failed transcription keeps the recording, even after a refresh, and Retry transcription fills the box (HPD-197)', async ({ page }) => {
+  const { fake } = await start(page, [])
+  // The connection drops for every try until it is switched back on.
+  let online = false
+  fake.functions.transcribe = async (route) => {
+    if (!online) { await route.abort('connectionrefused'); return HANDLED }
+    return { text: 'An idea I almost lost.' }
+  }
+  await page.goto('/dashboard/capture')
+  await page.getByRole('button', { name: 'Talk instead of typing' }).click()
+  await expect(page.getByText(/^Recording \d:\d\d$/)).toBeVisible()
+  await page.waitForTimeout(1500)
+  await page.getByRole('button', { name: 'Stop' }).click()
+
+  // One quiet second try, then a clear message, and no more sending.
+  await expect(page.getByRole('alert')).toContainText('We could not reach Hiba. Your recording is kept.', { timeout: 15_000 })
+  expect(transcribeCalls(fake)).toBe(2)
+  await expect(page.getByRole('button', { name: 'Retry transcription' })).toBeVisible()
+
+  // Recording again would replace it, so the mic asks to retry or remove first.
+  await page.getByRole('button', { name: 'Talk instead of typing' }).click()
+  await expect(page.getByRole('alert')).toContainText('Your last recording is not turned into text yet.')
+
+  // Refresh: the recording is still on this device.
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText('You have a recording that was not turned into text yet.')
+  online = true
+  await page.getByRole('button', { name: 'Retry transcription' }).click()
+  await expect(page.locator('#idea')).toHaveValue('An idea I almost lost.')
+  await expect(page.getByRole('button', { name: 'Retry transcription' })).toHaveCount(0)
+
+  // Done: nothing is waiting after another refresh.
+  await page.reload()
+  await expect(page.getByText('You have a recording that was not turned into text yet.')).toHaveCount(0)
+})
+
+test('Remove recording throws the waiting recording away for good (HPD-197)', async ({ page }) => {
+  const { fake } = await start(page, [])
+  fake.functions.transcribe = async (route) => { await route.abort('connectionrefused'); return HANDLED }
+  await page.goto('/dashboard/capture')
+  await page.getByRole('button', { name: 'Talk instead of typing' }).click()
+  await page.waitForTimeout(1500)
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await page.getByRole('button', { name: 'Remove recording' }).click({ timeout: 15_000 })
+  await expect(page.getByRole('button', { name: 'Retry transcription' })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Talk instead of typing' })).toBeVisible()
+  await expect(page.getByText('You have a recording that was not turned into text yet.')).toHaveCount(0)
 })

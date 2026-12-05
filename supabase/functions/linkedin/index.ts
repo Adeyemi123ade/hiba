@@ -11,6 +11,7 @@
 // Secrets: LINKEDIN_CLIENT_ID, LINKEDIN_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY, APP_ORIGINS
 // Optional: LINKEDIN_REDIRECT_URI (default: <project>/functions/v1/linkedin-callback)
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { withOrigin } from '../_shared/cors.ts'
 
 // ============================================================================================
 // LinkedIn helpers, written into this file so the Supabase dashboard can deploy it on its own
@@ -428,18 +429,7 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
-// Only Hiba's own addresses may call this from a browser (secret APP_ORIGINS, comma-separated,
-// the same one LinkedIn sign-in uses). If it is not set, any address is allowed, as before.
-// Every request also needs the person's login token, so this is an extra layer, not the only one.
-const CORS_ORIGINS = (Deno.env.get('APP_ORIGINS') ?? Deno.env.get('ALLOWED_ORIGIN') ?? '')
-  .split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)
-function withOrigin(res: Response, origin: string | null): Response {
-  const headers = new Headers(res.headers)
-  headers.set('Access-Control-Allow-Origin',
-    !CORS_ORIGINS.length ? '*' : origin && CORS_ORIGINS.includes(origin) ? origin : CORS_ORIGINS[0])
-  headers.set('Vary', 'Origin')
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
-}
+// Which addresses may call this from a browser: _shared/cors.ts (secret APP_ORIGINS).
 
 type ErrorCode =
   | 'bad_request' | 'unauthorized' | 'not_found' | 'not_configured' | 'state_invalid' | 'linkedin_failed'
