@@ -38,12 +38,18 @@ export function dayIn(at: Date, timeZone: string): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: safeZone(timeZone), year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 }
 
-/** The next time to post: preferred time, first day with nothing else scheduled, at least 5 minutes away. */
-export function nextPostingSlot({ now, postingTime, timeZone, busy }: {
+const WEEKDAY: Record<string, string> = { Mon: 'mon', Tue: 'tue', Wed: 'wed', Thu: 'thu', Fri: 'fri', Sat: 'sat', Sun: 'sun' }
+
+/**
+ * The next time to post: preferred time, on a preferred day (HPD-196) with nothing else scheduled,
+ * at least 5 minutes away. Without preferred days, any day.
+ */
+export function nextPostingSlot({ now, postingTime, timeZone, busy, days }: {
   now: Date
   postingTime: string // "HH:MM"
   timeZone: string
   busy: Date[] // times of posts already scheduled
+  days?: readonly string[] // mon..sun
 }): Date | null {
   const zone = safeZone(timeZone)
   const [hh, mm] = postingTime.split(':').map(Number)
@@ -55,6 +61,10 @@ export function nextPostingSlot({ now, postingTime, timeZone, busy }: {
     const at = zonedMoment(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hh, mm, zone)
     if (at.getTime() < now.getTime() + MIN_LEAD_MS) continue
     if (taken.has(dayIn(at, zone))) continue
+    if (days?.length) {
+      const name = WEEKDAY[new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short' }).format(at)]
+      if (!days.includes(name)) continue
+    }
     return at
   }
   return null

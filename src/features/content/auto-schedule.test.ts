@@ -13,6 +13,14 @@ describe('next posting slot', () => {
     expect(iso(nextPostingSlot({ now: new Date('2026-11-23T12:00:00Z'), postingTime: '09:00', timeZone: 'Africa/Lagos', busy: [] })))
       .toBe('2026-11-24T08:00:00.000Z')
   })
+  it('only uses the preferred days (HPD-196)', () => {
+    // Monday 23 Nov; preferred Wednesday and Friday -> Wednesday 25 Nov, 09:00 Lagos
+    expect(iso(nextPostingSlot({ now: new Date('2026-11-23T06:00:00Z'), postingTime: '09:00', timeZone: 'Africa/Lagos', busy: [], days: ['wed', 'fri'] })))
+      .toBe('2026-11-25T08:00:00.000Z')
+    // Wednesday already taken -> Friday 27 Nov
+    expect(iso(nextPostingSlot({ now: new Date('2026-11-23T06:00:00Z'), postingTime: '09:00', timeZone: 'Africa/Lagos', busy: [new Date('2026-11-25T08:00:00Z')], days: ['wed', 'fri'] })))
+      .toBe('2026-11-27T08:00:00.000Z')
+  })
   it('needs at least 5 minutes', () => {
     expect(iso(nextPostingSlot({ now: new Date('2026-11-23T07:57:00Z'), postingTime: '09:00', timeZone: 'Africa/Lagos', busy: [] })))
       .toBe('2026-11-24T08:00:00.000Z')

@@ -2,12 +2,13 @@ import { useRef, useState } from 'react'
 import { Check, ClipboardPaste, Loader2, Lock, Mic, Plus, Square, X } from 'lucide-react'
 import clsx from 'clsx'
 import {
-  CUSTOM_MAX, labelFor, readPrefs, sanitizeText, writePrefs, type OnboardingStep, type StepOption, type WorkingPrefs,
+  CUSTOM_MAX, DAYS, DAY_NAMES, labelFor, readPrefs, sanitizeText, writePrefs,
+  type Day, type OnboardingStep, type StepOption, type WorkingPrefs,
 } from '@/features/onboarding/steps'
 import { useSpeechInput } from '@/features/onboarding/use-speech-input'
 import { ICONS } from '@/features/onboarding/icons'
 import { PlatformLogo } from '@/components/ui/platform-logo'
-import type { Platform } from '@/features/content/api/content-service'
+import type { LogoName } from '@/components/ui/platform-logo'
 import { useSession } from '@/features/auth/use-session'
 
 interface StepInputProps {
@@ -151,7 +152,7 @@ function groupClass(display: OnboardingStep['display']) {
 }
 
 // The real logos (owner, 25 Nov 2026), keyed by the onboarding answer.
-const BRAND: Record<string, Platform> = { linkedin: 'linkedin', 'x-twitter': 'x', substack: 'substack' }
+const BRAND: Record<string, LogoName> = { linkedin: 'linkedin', 'x-twitter': 'x', substack: 'substack', facebook: 'facebook' }
 
 function OptionButton({ step, option, on, onClick }: { step: OnboardingStep; option: StepOption; on: boolean; onClick: () => void }) {
   const Icon = option.icon ? ICONS[option.icon] : undefined
@@ -189,9 +190,11 @@ function OptionButton({ step, option, on, onClick }: { step: OnboardingStep; opt
   }
   if (step.display === 'platforms' || step.display === 'list') {
     const brand = step.display === 'platforms' ? BRAND[option.value] : undefined
+    // Coming soon (HPD-196): greyed out and cannot be chosen; an earlier choice can still be removed.
+    const soon = option.soon && !on
     return (
-      <button type="button" aria-pressed={on} onClick={onClick}
-        className={clsx(base, state, 'flex items-center gap-3 rounded-[var(--radius-lg)] border px-4 py-3')}>
+      <button type="button" aria-pressed={on} onClick={onClick} disabled={soon}
+        className={clsx(base, state, 'flex items-center gap-3 rounded-[var(--radius-lg)] border px-4 py-3', soon && 'cursor-not-allowed opacity-60 hover:border-[var(--color-border)]')}>
         {brand ? (
           <PlatformLogo platform={brand} size={32} />
         ) : Icon ? (
@@ -199,9 +202,11 @@ function OptionButton({ step, option, on, onClick }: { step: OnboardingStep; opt
         ) : null}
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-semibold text-[var(--color-ink)]">{option.label}</span>
-          {option.description && <span className="block text-xs text-[var(--color-text-secondary)]">{option.description}</span>}
+          {option.description && !option.soon && <span className="block text-xs text-[var(--color-text-secondary)]">{option.description}</span>}
         </span>
-        {tick}
+        {soon ? (
+          <span className="rounded-full bg-[var(--color-bg-soft-green)] px-2.5 py-1 text-xs font-semibold text-[var(--color-text-secondary)]">Coming soon</span>
+        ) : tick}
       </button>
     )
   }
@@ -357,7 +362,29 @@ function Switch({ id, label, hint, checked, onChange }: {
   )
 }
 
-/** HPD-37: automatic drafts, suggested times, and the creator's preferred posting time (the clock). */
+/** Preferred posting days (HPD-196): at least one stays chosen. */
+export function DayPicker({ days, onChange, id = 'pref-days' }: { days: Day[]; onChange: (days: Day[]) => void; id?: string }) {
+  return (
+    <div role="group" aria-labelledby={id} className="mt-2 flex flex-wrap gap-2">
+      {DAYS.map((d) => {
+        const on = days.includes(d)
+        return (
+          <button key={d} type="button" aria-pressed={on} disabled={on && days.length === 1}
+            onClick={() => onChange(on ? days.filter((x) => x !== d) : DAYS.filter((x) => x === d || days.includes(x)))}
+            className={clsx(
+              'min-w-12 rounded-full border px-3 py-1.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed',
+              on ? 'border-[var(--color-primary-dark)] bg-[var(--color-primary-dark)] text-white'
+                : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:border-[var(--color-primary-light)]',
+            )}>
+            {DAY_NAMES[d]}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+/** HPD-37: automatic drafts, suggested times, and the creator's preferred posting days and time. */
 function PrefsEditor({ value, onChange }: { value: string | string[]; onChange: (value: string[]) => void }) {
   const prefs = readPrefs(Array.isArray(value) ? value : undefined)
   const set = (change: Partial<WorkingPrefs>) => onChange(writePrefs({ ...prefs, ...change }))
@@ -370,6 +397,10 @@ function PrefsEditor({ value, onChange }: { value: string | string[]; onChange: 
       <Switch id="pref-best-times" label="Suggest the best times to post" checked={prefs.bestTimes}
         hint="Hiba recommends posting times. You always pick the final time."
         onChange={(on) => set({ bestTimes: on })} />
+      <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+        <span id="pref-days" className="block text-sm font-semibold text-[var(--color-ink)]">Your preferred posting days</span>
+        <DayPicker days={prefs.postingDays} onChange={(postingDays) => set({ postingDays })} />
+      </div>
       <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
         <label htmlFor="pref-time" className="block text-sm font-semibold text-[var(--color-ink)]">
           Your preferred posting time

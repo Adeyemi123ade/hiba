@@ -1,30 +1,36 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, type To } from 'react-router-dom'
 import {
-  ArrowLeft, AudioLines, Bell, CalendarClock, ClipboardCheck, Database, FingerprintPattern, IdCard, Lightbulb,
-  Link2, MessagesSquare, Send, Settings, Share2, UserRound, X, type LucideIcon,
+  ArrowLeft, AudioLines, Bell, CalendarClock, Database, FingerprintPattern, Lightbulb, Link2, MessagesSquare,
+  Settings, Sparkles, UserRound, X, type LucideIcon,
 } from 'lucide-react'
-import { Card } from '@/components/ui/card'
 import { CardIcon, CardRow } from '@/components/ui/card-row'
 import { Modal } from '@/components/ui/modal'
-import { PlatformLogo } from '@/components/ui/platform-logo'
+import { PlatformLogo, type LogoName } from '@/components/ui/platform-logo'
 import { LinkedInConnectionCard } from '@/features/linkedin/linkedin-components'
-import { FollowUpSettings, ProfileSettings } from '@/features/settings/profile-settings'
+import {
+  DraftingSettings, FollowUpSettings, PostingRhythmSettings, QuestionEditor, QuestionRows, questionIntro, questionTitle,
+} from '@/features/settings/settings-forms'
 import { NameSettings } from '@/features/settings/name-settings'
 import { VoiceSettings } from '@/features/settings/voice-settings'
-import { PlatformSettings } from '@/features/settings/platform-settings'
 import { DeleteAccount } from '@/features/settings/delete-account'
 import { SignOutSettings } from '@/features/settings/sign-out-settings'
 import { DownloadData } from '@/features/settings/download-data'
 import { NotificationSettings } from '@/features/settings/notification-settings'
-import { SETTINGS_PARENT, openScreen, withSettings, type SettingsHistory } from '@/features/settings/settings-nav'
+import {
+  CONTENT_QUESTIONS, VOICE_QUESTIONS, openScreen, parentOf, withSettings, type SettingsHistory,
+} from '@/features/settings/settings-nav'
 
 interface Row { to: string; icon: LucideIcon; title: string; line: string }
-interface Screen { title: string; intro?: string; rows?: Row[]; body?: () => ReactNode }
+type Link = (screen: string) => { to: To; state: unknown }
+interface Screen { title: string; intro?: string; rows?: Row[]; body?: (link: Link, back: () => void) => ReactNode }
+
+/** Platforms coming later (owner, 5 Dec 2026, HPD-196): shown greyed out, never selectable. */
+const COMING_SOON: { logo: LogoName; name: string }[] = [{ logo: 'x', name: 'X' }, { logo: 'facebook', name: 'Facebook' }]
 
 /**
- * What Settings holds (owner, 5 Dec 2026, HPD-194). The first screen only shows where you can go;
- * each card opens one topic. Short titles, one grey line each, and Hiba speaks as "I".
+ * What Settings holds (owner, 5 Dec 2026, HPD-194 and HPD-196). The first screen only shows where
+ * you can go; each card opens one topic. Short titles, one grey line each, and Hiba speaks as "I".
  */
 const SCREENS: Record<string, Screen> = {
   menu: {
@@ -32,8 +38,9 @@ const SCREENS: Record<string, Screen> = {
     rows: [
       { to: 'profile', icon: UserRound, title: 'Profile', line: 'Your name and sign out' },
       { to: 'voice', icon: AudioLines, title: 'Your voice', line: 'How I sound when I write for you' },
-      { to: 'publishing', icon: Send, title: 'Publishing', line: 'Where, how often and who approves' },
-      { to: 'accounts', icon: Link2, title: 'Accounts', line: 'LinkedIn, X and Substack' },
+      { to: 'content', icon: Lightbulb, title: 'Content and drafting', line: 'Goals, audience, tone, topics and comments' },
+      { to: 'rhythm', icon: CalendarClock, title: 'Posting rhythm', line: 'How often, which days and when' },
+      { to: 'accounts', icon: Link2, title: 'Accounts', line: 'Your LinkedIn connection' },
       { to: 'notifications', icon: Bell, title: 'Notifications', line: 'What I tell you about' },
       { to: 'data', icon: Database, title: 'Your data', line: 'Download it or delete your account' },
     ],
@@ -45,61 +52,72 @@ const SCREENS: Record<string, Screen> = {
   voice: {
     title: 'Your voice',
     intro: 'Everything I use to write like you.',
-    rows: [
-      { to: 'about', icon: IdCard, title: 'About you', line: 'Your name, work and writing sample' },
-      { to: 'hearing', icon: FingerprintPattern, title: 'How I hear you', line: 'My read of your tone and themes' },
-      { to: 'content', icon: Lightbulb, title: 'What you write about', line: 'Goals, audience, tone and topics' },
-    ],
-  },
-  about: {
-    title: 'About you',
-    intro: 'Who you are. I use this in every draft.',
-    body: () => <ProfileSettings label="About you" ids={['preferredName', 'craft', 'intro', 'writingSample']} />,
+    body: (link) => {
+      const hearing = link('hearing')
+      return (
+        <div className="flex flex-col gap-3">
+          <QuestionRows ids={VOICE_QUESTIONS} link={link} />
+          <CardRow icon={FingerprintPattern} title="How I hear you" line="My read of your tone and themes" to={hearing.to} state={hearing.state} />
+        </div>
+      )
+    },
   },
   hearing: { title: 'How I hear you', body: () => <VoiceSettings /> },
   content: {
-    title: 'What you write about',
-    intro: 'What you write about, why, and for whom.',
-    body: () => <ProfileSettings label="What you write about" ids={['goals', 'audience', 'tone', 'topics']} />,
+    title: 'Content and drafting',
+    intro: 'What do you like writing about, why, and for whom.',
+    body: (link) => {
+      const drafting = link('drafting')
+      const comments = link('comments')
+      return (
+        <div className="flex flex-col gap-3">
+          <QuestionRows ids={CONTENT_QUESTIONS} link={link} />
+          <CardRow icon={Sparkles} title="Drafting" line="Automatic drafts and suggested times" to={drafting.to} state={drafting.state} />
+          <CardRow icon={MessagesSquare} title="Follow-up comments" line="Deeper conversations under each post" to={comments.to} state={comments.state} />
+        </div>
+      )
+    },
   },
-  publishing: {
-    title: 'Publishing',
-    intro: 'Where you post, how often, and how much I do for you.',
-    rows: [
-      { to: 'platforms', icon: Share2, title: 'Platforms', line: 'Where you publish and what I draft for' },
-      { to: 'rhythm', icon: CalendarClock, title: 'Posting rhythm', line: 'How often you want to post' },
-      { to: 'approval', icon: ClipboardCheck, title: 'Approval', line: 'Who decides and how I help' },
-      { to: 'comments', icon: MessagesSquare, title: 'Follow-up comments', line: 'Extra comments under each post' },
-    ],
-  },
-  platforms: {
-    title: 'Platforms',
-    body: () => <><ProfileSettings label="Where you publish" ids={['platforms']} /><PlatformSettings /></>,
-  },
-  rhythm: { title: 'Posting rhythm', body: () => <ProfileSettings label="Posting rhythm" ids={['frequency']} /> },
-  approval: { title: 'Approval', body: () => <ProfileSettings label="Approval" ids={['approval', 'workingPrefs']} /> },
+  drafting: { title: 'Drafting', body: () => <DraftingSettings /> },
   comments: { title: 'Follow-up comments', body: () => <FollowUpSettings /> },
+  rhythm: {
+    title: 'Posting rhythm',
+    intro: 'Tell me how often to post and when. I schedule around this.',
+    body: () => <PostingRhythmSettings />,
+  },
   accounts: {
     title: 'Accounts',
     intro: 'Connect your accounts so I can publish for you when you say so.',
     body: () => (
       <>
         <LinkedInConnectionCard />
-        <Card>
-          <h3 className="flex items-center gap-2 text-lg font-semibold text-[var(--color-text-primary)]">
-            <PlatformLogo platform="x" size={20} />
-            <PlatformLogo platform="substack" size={20} />
-            X and Substack
-          </h3>
-          <p className="text-sm text-[var(--color-text-secondary)]">
-            No connection needed. Tick them under Publishing, Platforms, and Hiba writes those drafts too. You use Copy to post them yourself.
-          </p>
-        </Card>
+        <ul className="flex flex-col gap-3" aria-label="Coming soon">
+          {COMING_SOON.map((p) => (
+            <li key={p.name} aria-disabled="true"
+              className="flex items-center gap-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 opacity-70">
+              <PlatformLogo platform={p.logo} size={32} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-semibold text-[var(--color-text-primary)]">{p.name}</span>
+                <span className="block text-sm text-[var(--color-text-secondary)]">Not available yet</span>
+              </span>
+              <span className="rounded-full bg-[var(--color-bg-soft-green)] px-3 py-1 text-xs font-semibold text-[var(--color-text-secondary)]">Coming soon</span>
+            </li>
+          ))}
+        </ul>
       </>
     ),
   },
   notifications: { title: 'Notifications', body: () => <NotificationSettings /> },
   data: { title: 'Your data', body: () => <><DownloadData /><DeleteAccount /></> },
+}
+
+/** The screen for an id, including one-question screens (q-<question id>). */
+function screenFor(id: string): Screen {
+  if (id.startsWith('q-')) {
+    const question = id.slice(2)
+    return { title: questionTitle(question), intro: questionIntro(question), body: (_link, back) => <QuestionEditor id={question} onDone={back} /> }
+  }
+  return SCREENS[id] ?? SCREENS.menu
 }
 
 /** Settings, shown over the page you are on whenever the address has ?settings= (HPD-194). */
@@ -114,8 +132,8 @@ function OpenPanel({ id }: { id: string }) {
   const navigate = useNavigate()
   const history = (location.state ?? {}) as SettingsHistory
   const depth = history.settingsDepth ?? 0
-  const screen = SCREENS[id]
-  const parent = SETTINGS_PARENT[id]
+  const screen = screenFor(id)
+  const parent = parentOf(id)
   const scroller = useRef<HTMLDivElement>(null)
 
   // A new screen starts at the top.
@@ -130,6 +148,7 @@ function OpenPanel({ id }: { id: string }) {
   }, [])
 
   const href = (screenId: string | null) => ({ pathname: location.pathname, search: withSettings(location.search, screenId) })
+  const link: Link = (screenId) => ({ to: href(screenId), state: { settingsDepth: depth + 1, settingsFrom: id } satisfies SettingsHistory })
 
   function back() {
     if (!parent) return
@@ -169,15 +188,17 @@ function OpenPanel({ id }: { id: string }) {
         {screen.intro && <p className="mb-4 text-[15px] leading-relaxed text-[var(--color-text-secondary)]">{screen.intro}</p>}
         {screen.rows && (
           <ul className="flex flex-col gap-3">
-            {screen.rows.map((row) => (
-              <li key={row.to}>
-                <CardRow icon={row.icon} title={row.title} line={row.line} to={href(row.to)}
-                  state={{ settingsDepth: depth + 1, settingsFrom: id } satisfies SettingsHistory} />
-              </li>
-            ))}
+            {screen.rows.map((row) => {
+              const target = link(row.to)
+              return (
+                <li key={row.to}>
+                  <CardRow icon={row.icon} title={row.title} line={row.line} to={target.to} state={target.state} />
+                </li>
+              )
+            })}
           </ul>
         )}
-        {screen.body?.()}
+        {screen.body?.(link, back)}
       </div>
     </Modal>
   )

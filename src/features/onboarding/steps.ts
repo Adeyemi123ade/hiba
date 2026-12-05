@@ -7,6 +7,8 @@ export interface StepOption {
   label: string
   icon?: string
   description?: string
+  /** Shown greyed out with "Coming soon" and cannot be chosen (HPD-196). */
+  soon?: boolean
 }
 
 export interface OnboardingStep {
@@ -97,8 +99,8 @@ export const STEPS: OnboardingStep[] = [
   {
     id: 'tone', icon: 'chat', kind: 'multi', required: true, allowCustom: true, maxSelect: 3,
     title: 'How should your content feel?',
-    description: 'Pick the vibe that feels most like you (up to 3). You can change this anytime.',
-    label: 'Your vibe', customLabel: 'Or describe your own',
+    description: 'Pick the tone that feels most like you (up to 3). You can change this anytime.',
+    label: 'Your tone', customLabel: 'Or describe your own',
     options: [ov('warm-and-human', 'Warm', 'heart'), o('Personal', 'user'), o('Practical', 'star'),
       o('Generous', 'heart'), o('Thoughtful', 'lightbulb'), o('Conversational', 'chat'),
       o('Educational', 'book'), o('Inspiring', 'sparkles'), o('Direct', 'zap'),
@@ -109,7 +111,7 @@ export const STEPS: OnboardingStep[] = [
     id: 'topics', icon: 'pen', kind: 'multi', required: true, allowCustom: true, maxSelect: 6,
     title: 'What subjects do you enjoy talking about?',
     description: 'Pick the topics you care about most (up to 6). I will organize your ideas around them.',
-    label: 'Your topics', customLabel: 'Add a topic',
+    label: 'Topics you write about', customLabel: 'Add a topic',
     options: [o('Product management'), o('Leadership'), o('User research'), o('Product strategy'),
       o('Entrepreneurship'), o('Career growth'), ov('ai-and-technology', 'Technology'), o('Business'),
       o('Personal development'), o('Industry experiences'), o('Lessons from building products')],
@@ -118,20 +120,21 @@ export const STEPS: OnboardingStep[] = [
   {
     id: 'platforms', icon: 'link', kind: 'multi', required: false, display: 'platforms',
     title: 'Choose where you would like to publish',
-    description: 'Pick one or more platforms now, or come back whenever you are ready.',
+    description: 'LinkedIn is ready now. More platforms are coming soon.',
     label: 'Your platforms',
+    // LinkedIn only for testing (owner, 5 Dec 2026, HPD-196). Substack is no longer offered.
     options: [o('LinkedIn', undefined, 'Connect your account and post directly.'),
-      o('X (Twitter)', undefined, 'Drafts you copy and paste yourself.'),
-      o('Substack', undefined, 'Drafts you copy and paste yourself.')],
+      { ...o('X (Twitter)', undefined, 'Coming soon'), soon: true },
+      { ...o('Facebook', undefined, 'Coming soon'), soon: true }],
     tip: { title: 'We keep your connections safe', text: 'Hiba only posts with your permission. You can remove any account anytime.' },
   },
   {
     id: 'frequency', icon: 'calendar', kind: 'single', required: true, display: 'list',
-    title: 'How often do you want to post?',
+    title: 'How many times a week do you want to post?',
     description: 'This helps me plan a content schedule you can actually stick to.',
-    label: 'Posting frequency',
-    options: [o('1-2 times per day', 'calendar'), o('3-5 times per week', 'calendar'),
-      o('1-2 times per week', 'calendar'), o('2-3 times per month', 'calendar'), o('I will decide later', 'calendar')],
+    label: 'Posts per week',
+    // 1 to 7 posts a week (owner, 5 Dec 2026, HPD-196). Earlier range answers are converted below.
+    options: [1, 2, 3, 4, 5, 6, 7].map((n) => ov(String(n), n === 1 ? '1 post a week' : `${n} posts a week`)),
     tip: { title: 'Why this matters', text: 'A consistent posting rhythm helps build trust, visibility and engagement over time.' },
   },
   {
@@ -176,6 +179,22 @@ export interface WorkingPrefs {
   bestTimes: boolean
   postingTime: string
   timezone: string
+  /** Preferred posting days (HPD-196), Monday to Sunday as mon..sun. */
+  postingDays: Day[]
+}
+
+export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const
+export type Day = (typeof DAYS)[number]
+export const DAY_NAMES: Record<Day, string> = { mon: 'Mon', tue: 'Tue', wed: 'Wed', thu: 'Thu', fri: 'Fri', sat: 'Sat', sun: 'Sun' }
+
+/** Earlier "how often" answers, as posts per week (HPD-196). "Decide later" has no number. */
+const OLD_FREQUENCY: Record<string, string> = {
+  '1-2-times-per-day': '7', '3-5-times-per-week': '4', '1-2-times-per-week': '2', '2-3-times-per-month': '1',
+}
+export function postsPerWeek(value: string | string[] | undefined): number | null {
+  const v = typeof value === 'string' ? (OLD_FREQUENCY[value] ?? value) : ''
+  const n = Number(v)
+  return Number.isInteger(n) && n >= 1 && n <= 7 ? n : null
 }
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
@@ -189,7 +208,7 @@ function detectTimezone() {
 }
 
 export function defaultPrefs(): WorkingPrefs {
-  return { autoDraft: true, bestTimes: true, postingTime: '09:00', timezone: detectTimezone() }
+  return { autoDraft: true, bestTimes: true, postingTime: '09:00', timezone: detectTimezone(), postingDays: ['mon', 'tue', 'wed', 'thu', 'fri'] }
 }
 
 export function readPrefs(value: string | string[] | undefined): WorkingPrefs {
@@ -201,6 +220,10 @@ export function readPrefs(value: string | string[] | undefined): WorkingPrefs {
     if (key === 'autoDraft' || key === 'bestTimes') prefs[key] = v === 'on'
     if (key === 'postingTime' && TIME_RE.test(v)) prefs.postingTime = v
     if (key === 'timezone' && v && v.length <= 64) prefs.timezone = v
+    if (key === 'postingDays') {
+      const days = DAYS.filter((d) => v.split(',').includes(d))
+      if (days.length) prefs.postingDays = days
+    }
   }
   return prefs
 }
@@ -211,6 +234,7 @@ export function writePrefs(prefs: WorkingPrefs): string[] {
     `bestTimes=${prefs.bestTimes ? 'on' : 'off'}`,
     `postingTime=${prefs.postingTime}`,
     `timezone=${prefs.timezone}`,
+    `postingDays=${DAYS.filter((d) => prefs.postingDays.includes(d)).join(',')}`,
   ]
 }
 
@@ -238,6 +262,13 @@ export function labelFor(step: OnboardingStep, value: string): string {
   return step.options?.find((o) => o.value === value)?.label ?? LEGACY_LABELS[value] ?? value
 }
 
+/** "Mon, Wed, Fri", "Weekdays" or "Every day". */
+export function daysText(days: readonly Day[]): string {
+  if (days.length === 7) return 'Every day'
+  if (days.length === 5 && !days.includes('sat') && !days.includes('sun')) return 'Weekdays'
+  return DAYS.filter((d) => days.includes(d)).map((d) => DAY_NAMES[d]).join(', ')
+}
+
 /** Plain-language summary of one answer, for the review screen. */
 export function formatAnswer(step: OnboardingStep, value: string | string[] | undefined): string {
   if (step.kind === 'prefs') {
@@ -245,7 +276,7 @@ export function formatAnswer(step: OnboardingStep, value: string | string[] | un
     return [
       `Automatic drafts ${p.autoDraft ? 'on' : 'off'}`,
       `Suggested best times ${p.bestTimes ? 'on' : 'off'}`,
-      `Preferred time ${formatTime(p.postingTime)} (${p.timezone})`,
+      `${daysText(p.postingDays)} at ${formatTime(p.postingTime)} (${p.timezone})`,
     ].join(' · ')
   }
   if (!isAnswered(value)) return 'Not answered'
@@ -259,6 +290,9 @@ export function formatAnswer(step: OnboardingStep, value: string | string[] | un
  */
 export function normalizeAnswers(saved: Answers): Answers {
   const out: Answers = { ...saved }
+  // Earlier "how often" ranges become posts per week (HPD-196).
+  const perWeek = postsPerWeek(out.frequency)
+  if (perWeek) out.frequency = String(perWeek)
   for (const step of STEPS) {
     const v = out[step.id]
     if (v === undefined) continue
