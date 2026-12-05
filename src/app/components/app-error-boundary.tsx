@@ -10,8 +10,15 @@ function ErrorScreen({ title, message }: { title: string; message: string }) {
   )
 }
 
+/**
+ * Shown if Hiba was built without its settings. People only see a plain line; the technical detail
+ * goes to the browser console, and is shown on screen only while developing on this computer.
+ * (Vercel builds without the settings now stop before going live: see vite.config.ts.)
+ */
 export function ConfigErrorScreen({ message }: { message: string }) {
-  return <ErrorScreen title="Hiba is not configured" message={message} />
+  if (import.meta.env.DEV) return <ErrorScreen title="Hiba is not configured" message={message} />
+  console.error(`Hiba setup problem: ${message}`)
+  return <ErrorScreen title="Hiba is not available right now" message="We are working on it. Please try again in a few minutes." />
 }
 
 export class AppErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
