@@ -2,21 +2,9 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, type LucideIcon } from 'lucide-react'
 import { clsx } from 'clsx'
+import { CardIcon } from '@/components/ui/card-row'
 
-/**
- * One look for every dashboard card icon (HPD-191): same size, stroke, rounded square and soft
- * green background, so the cards read as one set.
- */
-export function CardIcon({ icon: Icon, tone = 'green' }: { icon: LucideIcon; tone?: 'green' | 'amber' }) {
-  return (
-    <span aria-hidden="true" className={clsx(
-      'flex h-10 w-10 shrink-0 items-center justify-center rounded-[12px]',
-      tone === 'amber' ? 'bg-amber-100 text-amber-800' : 'bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]',
-    )}>
-      <Icon size={20} strokeWidth={2} />
-    </span>
-  )
-}
+export { CardIcon }
 
 /**
  * A summary card on Home: icon, title, a count, and one short line. With `to` the whole card opens

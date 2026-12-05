@@ -12,6 +12,7 @@ import { ActivityCard } from '@/features/dashboard/activity-card'
 import { fetchActivity } from '@/features/dashboard/activity-service'
 import { SummaryCard } from '@/features/dashboard/dashboard-cards'
 import { PlatformLogo } from '@/components/ui/platform-logo'
+import { SettingsLink } from '@/features/settings/settings-link'
 
 function greeting(date = new Date()) {
   const h = date.getHours()
@@ -175,9 +176,9 @@ export function DashboardHomePage() {
           <p className="text-sm text-[var(--color-text-secondary)]">
             Connect LinkedIn to post approved drafts with one click. Hiba only posts when you say so.
           </p>
-          <Link to="/dashboard/settings" className="mt-3 inline-block rounded-[var(--radius-sm)] border border-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-primary-dark)]">
+          <SettingsLink screen="accounts" className="mt-3 inline-block rounded-[var(--radius-sm)] border border-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-primary-dark)]">
             Connect LinkedIn
-          </Link>
+          </SettingsLink>
         </Card>
       )}
     </div>

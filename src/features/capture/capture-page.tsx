@@ -40,6 +40,7 @@ import {
 import { showSuccess } from '@/components/ui/show-success'
 import { PlatformLogo } from '@/components/ui/platform-logo'
 import { SwipeRow } from '@/components/ui/swipe-row'
+import { SettingsLink } from '@/features/settings/settings-link'
 
 type Phase = 'loading' | 'write' | 'working' | 'drafts'
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed'
@@ -1117,11 +1118,11 @@ export function CapturePage() {
                     <PlatformLogo platform={id} /> {PLATFORMS.find((x) => x.id === id)?.name}
                   </span>
                 ))}
-                <Link to="/dashboard/settings" className="text-xs text-[var(--color-text-secondary)] underline">Change in Settings</Link>
+                <SettingsLink screen="platforms" className="text-xs text-[var(--color-text-secondary)] underline">Change in Settings</SettingsLink>
               </p>
             ) : (
               <p role="status" className="mt-4 text-sm text-[var(--color-text-primary)]">
-                <Link to="/dashboard/settings" className="font-semibold underline">Choose at least one publishing platform in Settings to continue.</Link>
+                <SettingsLink screen="platforms" className="font-semibold underline">Choose at least one publishing platform in Settings to continue.</SettingsLink>
               </p>
             ))}
             {/* Side by side (owner, 25 Nov 2026). */}

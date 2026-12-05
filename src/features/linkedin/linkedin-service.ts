@@ -113,7 +113,7 @@ export function readLinkedInReturnPath(): string {
   } catch {
     // ignore
   }
-  return '/dashboard/settings'
+  return '/dashboard/home?settings=accounts'
 }
 
 export function completeLinkedInConnect(code: string, state: string) {

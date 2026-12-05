@@ -44,7 +44,7 @@ export function CancelledNotice() {
 export function LinkedInConnectionCard() {
   const queryClient = useQueryClient()
   const connection = useLinkedInConnection()
-  const { busy, error, connect } = useConnectAction('/dashboard/settings')
+  const { busy, error, connect } = useConnectAction('/dashboard/home?settings=accounts')
   const [confirming, setConfirming] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
   const [disconnectError, setDisconnectError] = useState<LinkedInErrorCode | null>(null)

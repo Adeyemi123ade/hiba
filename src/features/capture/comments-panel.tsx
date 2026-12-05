@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowDown, ArrowUp, CheckCircle2, Copy, Loader2, MessagesSquare, Pencil, RefreshCw, Send, Square, Trash2,
 } from 'lucide-react'
 import { clsx } from 'clsx'
 import { Card } from '@/components/ui/card'
+import { SettingsLink } from '@/features/settings/settings-link'
 import { SignInAgainButton } from '@/features/auth/components/sign-in-again-button'
 import { LeftToday } from '@/features/content/left-today'
 import { ALLOWANCES_KEY } from '@/features/content/use-allowances'
@@ -148,7 +148,7 @@ export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, pos
           <MessagesSquare size={20} aria-hidden="true" /> Follow-up comments
         </h2>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          Follow-up comments are switched off. You can switch them on in <Link to="/dashboard/settings" className="font-semibold underline">Settings</Link>.
+          Follow-up comments are switched off. You can switch them on in <SettingsLink screen="comments" className="font-semibold underline">Settings</SettingsLink>.
         </p>
       </Card>
     )

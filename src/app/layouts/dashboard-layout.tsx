@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarDays, FileText, Home, Images, LogOut, Mic, Settings, ShieldCheck } from 'lucide-react'
 import { clsx } from 'clsx'
 import { signOutUser } from '@/features/auth/api/auth-service'
@@ -10,6 +10,8 @@ import { NotificationBell } from '@/features/notifications/notification-bell'
 import { SuccessMessages } from '@/components/ui/success-message'
 import { useSession } from '@/features/auth/use-session'
 import { useIsAdmin } from '@/features/admin/admin-api'
+import { SettingsPanel } from '@/features/settings/settings-panel'
+import { openScreen, useSettingsLink } from '@/features/settings/settings-nav'
 
 const NAV = [
   { to: '/dashboard/home', label: 'Home', icon: Home },
@@ -18,7 +20,6 @@ const NAV = [
   // Shown as Media (owner, 5 Dec 2026, HPD-192); the address stays /dashboard/images so saved links keep working.
   { to: '/dashboard/images', label: 'Media', icon: Images },
   { to: '/dashboard/calendar', label: 'Calendar', icon: CalendarDays },
-  { to: '/dashboard/settings', label: 'Settings', icon: Settings },
 ]
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
@@ -29,6 +30,12 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
       : 'text-[var(--color-text-primary)] hover:bg-[var(--color-bg-light-green)]',
   )
 
+const tab = (active: boolean) =>
+  clsx(
+    'flex flex-1 flex-col items-center gap-0.5 py-2 text-xs',
+    active ? 'font-semibold text-[var(--color-primary-dark)]' : 'text-[var(--color-text-secondary)]',
+  )
+
 /** Dashboard shell: left nav on large screens, bottom nav on phones. */
 export function DashboardLayout() {
   const online = useOnline()
@@ -37,6 +44,12 @@ export function DashboardLayout() {
   // Only admins see the Admin link (HPD-184); for everyone else nothing changes.
   const { session } = useSession()
   const { data: isAdmin } = useIsAdmin(session?.user.id)
+  // Settings opens as a panel over this page (HPD-194); while it is open, only Settings is highlighted.
+  const location = useLocation()
+  const settingsOpen = openScreen(location.search) !== null
+  const settings = useSettingsLink()
+  const pageClass = ({ isActive }: { isActive: boolean }) => linkClass({ isActive: isActive && !settingsOpen })
+  const tabClass = ({ isActive }: { isActive: boolean }) => tab(isActive && !settingsOpen)
 
   async function signOut() {
     setSigningOut(true)
@@ -56,10 +69,14 @@ export function DashboardLayout() {
         </div>
         <nav aria-label="Main" className="flex flex-col gap-1">
           {NAV.map(({ to, label, icon: Icon }) => (
-            <NavLink key={to} to={to} className={linkClass}>
+            <NavLink key={to} to={to} className={pageClass}>
               <Icon size={18} aria-hidden="true" /> {label}
             </NavLink>
           ))}
+          <Link to={settings.to} state={settings.state} aria-current={settingsOpen ? 'page' : undefined}
+            className={linkClass({ isActive: settingsOpen })}>
+            <Settings size={18} aria-hidden="true" /> Settings
+          </Link>
           {isAdmin && (
             <NavLink to="/admin" className={linkClass}>
               <ShieldCheck size={18} aria-hidden="true" /> Admin
@@ -82,7 +99,7 @@ export function DashboardLayout() {
           <div className="flex items-center gap-3">
             <NotificationBell where="header" />
             {isAdmin && <NavLink to="/admin" className="text-sm font-medium text-[var(--color-primary-dark)]">Admin</NavLink>}
-            {/* Sign out on phones is in Settings (owner, 5 Dec 2026, HPD-190). */}
+            {/* Sign out on phones is in Settings, Profile (owner, 5 Dec 2026, HPD-190, HPD-194). */}
           </div>
         </header>
         <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24 pt-6 lg:pb-10">
@@ -93,25 +110,21 @@ export function DashboardLayout() {
       </div>
 
       <SuccessMessages />
+      <SettingsPanel />
 
       <nav
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-10 flex border-t border-[var(--color-border)] bg-[var(--color-surface)] lg:hidden"
       >
         {NAV.map(({ to, label, icon: Icon }) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              clsx(
-                'flex flex-1 flex-col items-center gap-0.5 py-2 text-xs',
-                isActive ? 'font-semibold text-[var(--color-primary-dark)]' : 'text-[var(--color-text-secondary)]',
-              )
-            }
-          >
+          <NavLink key={to} to={to} className={tabClass}>
             <Icon size={20} aria-hidden="true" /> {label}
           </NavLink>
         ))}
+        <Link to={settings.to} state={settings.state} aria-current={settingsOpen ? 'page' : undefined}
+          className={tab(settingsOpen)}>
+          <Settings size={20} aria-hidden="true" /> Settings
+        </Link>
       </nav>
     </div>
   )

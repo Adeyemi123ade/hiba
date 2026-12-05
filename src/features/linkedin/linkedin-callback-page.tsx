@@ -90,7 +90,7 @@ export function LinkedInCallbackPage() {
         <Card role="alert" className="flex flex-col items-start gap-3">
           <p className="text-[var(--color-error)]">{LINKEDIN_ERROR_TEXT[error.code]}</p>
           <div className="flex flex-wrap gap-2">
-            <Link to="/dashboard/settings" className="rounded-[var(--radius-sm)] bg-[var(--color-primary-dark)] px-4 py-2 text-sm font-semibold text-white">
+            <Link to="/dashboard/home?settings=accounts" className="rounded-[var(--radius-sm)] bg-[var(--color-primary-dark)] px-4 py-2 text-sm font-semibold text-white">
               Go to connected accounts
             </Link>
             <Link to={returnPath} className="rounded-[var(--radius-sm)] border border-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-primary-dark)]">
