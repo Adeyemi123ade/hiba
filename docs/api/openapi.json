@@ -1847,7 +1847,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "Save a new idea (1 to 2000 characters). `user_id` must be you.",
+        "description": "Save a new idea (1 to 3000 characters). `user_id` must be you.",
         "parameters": [
           {
             "name": "Prefer",
@@ -6346,7 +6346,7 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 2000
+            "maxLength": 3000
           },
           "source": {
             "type": "string",
@@ -6382,7 +6382,7 @@
           "body": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 2000
+            "maxLength": 3000
           },
           "source": {
             "type": "string",

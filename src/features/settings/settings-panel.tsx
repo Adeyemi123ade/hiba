@@ -167,9 +167,10 @@ function OpenPanel({ id }: { id: string }) {
     <Modal labelledBy="settings-panel-title" onClose={close} closeOnBackdrop placement="side"
       className="flex h-full w-full flex-col bg-[var(--color-bg-cream)] shadow-2xl sm:max-w-[460px] motion-safe:animate-[hiba-panel-in_220ms_ease-out]">
       <header className="flex items-center gap-3 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-4">
+        {/* Owner, 5 Dec 2026 (HPD-202): the Back arrow is for computers only. Phones use their own back key. */}
         {parent ? (
           <button type="button" onClick={back} aria-label="Back"
-            className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--color-text-primary)] hover:bg-[var(--color-bg-light-green)]">
+            className="hidden h-10 w-10 items-center justify-center rounded-full sm:flex text-[var(--color-text-primary)] hover:bg-[var(--color-bg-light-green)]">
             <ArrowLeft size={22} aria-hidden="true" />
           </button>
         ) : (
