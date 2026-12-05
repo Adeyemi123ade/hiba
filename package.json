@@ -12,7 +12,8 @@
     "lint": "oxlint",
     "test": "vitest run",
     "preview": "vite preview",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "api-docs": "node scripts/api-docs/build.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.112.2",
@@ -26,6 +27,7 @@
     "react-router-dom": "~7.18.7"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "^10.1.1",
     "@electric-sql/pglite": "^0.3.16",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.3",
@@ -35,6 +37,7 @@
     "@vitejs/plugin-react": "^6.0.4",
     "fake-indexeddb": "^6.0.1",
     "oxlint": "^1.75.0",
+    "swagger-ui-dist": "^5.36.0",
     "tailwindcss": "^4.3.3",
     "typescript": "~6.0.2",
     "vite": "^8.2.0",
