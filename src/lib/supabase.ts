@@ -16,6 +16,10 @@ function findConfigProblem(): string | null {
   } catch {
     return 'VITE_SUPABASE_URL is not a valid URL. It must look like https://xxxx.supabase.co with no quotes or spaces.'
   }
+  // A key with anything pasted around it is refused by Supabase on every request (5 Dec 2026, HPD-193).
+  if (!/^(eyJ[\w-]+\.[\w-]+\.[\w-]+|sb_publishable_[\w-]+)$/.test(rawKey)) {
+    return 'VITE_SUPABASE_ANON_KEY is not in the right format: it must start with eyJ (or sb_publishable_), with nothing before or after it.'
+  }
   return null
 }
 
