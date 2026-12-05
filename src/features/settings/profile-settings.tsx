@@ -16,13 +16,6 @@ import {
   type Answers, type OnboardingStep,
 } from '@/features/onboarding/steps'
 
-/** HPD-77 / HPD-78: the onboarding answers, grouped the way people think about them. */
-const GROUPS: { title: string; intro: string; ids: string[] }[] = [
-  { title: 'Your profile', intro: 'Who you are. Hiba uses this in every draft.', ids: ['preferredName', 'craft', 'intro', 'writingSample'] },
-  { title: 'Your content', intro: 'What you write about, why, and for whom.', ids: ['goals', 'audience', 'tone', 'topics'] },
-  { title: 'Publishing', intro: 'Where and how often you post, and how much Hiba does for you.', ids: ['platforms', 'frequency', 'approval', 'workingPrefs'] },
-]
-
 const stepById = (id: string) => STEPS.find((s) => s.id === id) as OnboardingStep
 
 const primaryBtn =
@@ -59,7 +52,11 @@ function shortAnswer(step: OnboardingStep, value: string | string[] | undefined)
   return step.kind === 'longtext' && text.length > 160 ? `${text.slice(0, 157)}...` : text
 }
 
-export function ProfileSettings() {
+/**
+ * HPD-77 / HPD-78: the onboarding answers. Each Settings screen shows only its own questions
+ * (HPD-194), for example About you: preferred name, profession, introduction, writing sample.
+ */
+export function ProfileSettings({ ids, label }: { ids: string[]; label: string }) {
   const { session } = useSession()
   const userId = session?.user.id
   const online = useOnline()
@@ -182,12 +179,9 @@ export function ProfileSettings() {
         </Modal>
       )}
 
-      {GROUPS.map((group) => (
-        <Card key={group.title} aria-labelledby={`group-${group.title}`}>
-          <h2 id={`group-${group.title}`} className="text-lg font-semibold text-[var(--color-text-primary)]">{group.title}</h2>
-          <p className="mb-2 text-sm text-[var(--color-text-secondary)]">{group.intro}</p>
+      <Card aria-label={label} className="py-2">
           <dl className="divide-y divide-[var(--color-border)]">
-            {group.ids.map((id) => {
+            {ids.map((id) => {
               const step = stepById(id)
               const isOpen = editing === id
               return (
@@ -246,11 +240,31 @@ export function ProfileSettings() {
             })}
           </dl>
         </Card>
-      ))}
-      <FollowUpSwitch answers={answers} userId={userId} online={online}
-        onSaved={(merged) => queryClient.setQueryData(['profile', userId], (old: typeof profile.data) => (old ? { ...old, onboarding: merged } : old))} />
       {error && !editing && <p role="alert" className="mb-4 text-sm text-red-700">{error}</p>}
     </>
+  )
+}
+
+/** Settings, Publishing, Follow-up comments (HPD-194). */
+export function FollowUpSettings() {
+  const { session } = useSession()
+  const userId = session?.user.id
+  const online = useOnline()
+  const queryClient = useQueryClient()
+  const profile = useProfile(userId)
+  if (profile.isPending) return <div role="status" aria-label="Loading your settings"><SkeletonCard lines={2} /></div>
+  if (profile.isError || !profile.data) {
+    return (
+      <Banner tone="error" action={
+        <button type="button" className="font-semibold underline" onClick={() => profile.refetch()} disabled={!online}>Try again</button>
+      }>
+        {online ? 'We could not load your settings.' : 'You are offline. Check your network connection and try again.'}
+      </Banner>
+    )
+  }
+  return (
+    <FollowUpSwitch answers={profile.data.onboarding ?? {}} userId={userId} online={online}
+      onSaved={(merged) => queryClient.setQueryData(['profile', userId], (old: typeof profile.data) => (old ? { ...old, onboarding: merged } : old))} />
   )
 }
 

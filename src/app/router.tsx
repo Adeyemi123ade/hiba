@@ -14,7 +14,7 @@ import { CalendarPage } from '@/features/calendar/calendar-page'
 import { LibraryPage } from '@/features/library/library-page'
 import { ImagesPage } from '@/features/images/images-page'
 import { LinkedInCallbackPage } from '@/features/linkedin/linkedin-callback-page'
-import { SettingsPage } from '@/features/settings/settings-page'
+import { SettingsRedirect } from '@/features/settings/settings-page'
 import { AdminPage } from '@/features/admin/admin-page'
 import { RequireAdmin } from '@/features/admin/require-admin'
 
@@ -45,7 +45,7 @@ export const router = createBrowserRouter([
               { path: 'library', element: <LibraryPage /> },
               { path: 'images', element: <ImagesPage /> },
               { path: 'linkedin/callback', element: <LinkedInCallbackPage /> },
-              { path: 'settings/*', element: <SettingsPage /> },
+              { path: 'settings/*', element: <SettingsRedirect /> },
             ],
           },
         ],

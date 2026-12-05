@@ -105,7 +105,7 @@ export function NameSettings() {
           </button>
         )}
       </div>
-      <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Your legal name for your account. The name Hiba calls you is "Preferred name" below.</p>
+      <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Your legal name for your account. The name Hiba calls you is "Preferred name", under Your voice, About you.</p>
 
       {editing && (
         <form noValidate onSubmit={(e) => { e.preventDefault(); void save() }} className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">

@@ -49,12 +49,13 @@ export async function completeOnboarding(page: Page) {
   await expect(page).toHaveURL(/\/dashboard/)
 }
 
-/** Desktop: the sidebar. Phone: Sign out is at the end of Settings (HPD-190). */
+/** Desktop: the sidebar. Phone: Settings, then Profile (HPD-190, HPD-194). */
 export async function signOut(page: Page) {
   const visible = page.getByRole('button', { name: 'Sign out' }).filter({ visible: true })
   if (!(await visible.count())) {
     await page.getByRole('navigation', { name: 'Main' }).filter({ visible: true }).getByRole('link', { name: 'Settings' }).click()
-    await expect(page).toHaveURL(/\/dashboard\/settings/)
+    await page.getByRole('dialog').getByRole('link', { name: /Profile/ }).click()
+    await expect(page).toHaveURL(/settings=profile/)
   }
   await visible.first().click()
   await expect(page).toHaveURL(/\/auth/)

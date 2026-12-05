@@ -179,13 +179,13 @@ test('final check: the schedule card is above the post, with the new LinkedIn wo
   await expect(page.getByRole('button', { name: 'Back to edit' })).toBeVisible()
 })
 
-test('Sign out: in the sidebar on a computer, inside Settings on a phone', async ({ page }, info) => {
+test('Sign out: in the sidebar on a computer, inside Settings, Profile on a phone', async ({ page }, info) => {
   await start(page)
   await page.goto('/dashboard/home')
   const visibleSignOut = page.getByRole('button', { name: 'Sign out' }).filter({ visible: true })
   if (info.project.name === 'phone') {
     await expect(visibleSignOut).toHaveCount(0)
-    await page.goto('/dashboard/settings')
+    await page.goto('/dashboard/home?settings=profile')
     await expect(visibleSignOut).toHaveCount(1)
   } else {
     await expect(visibleSignOut).toHaveCount(1)
