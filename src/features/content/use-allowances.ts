@@ -37,15 +37,6 @@ export async function fetchDraftPlatforms(): Promise<Platform[]> {
   return saved.length ? saved : ['linkedin']
 }
 
-export async function saveDraftPlatforms(list: Platform[]): Promise<void> {
-  const clean = ALL.filter((p) => list.includes(p))
-  if (!clean.length) throw new Error('empty')
-  const { data: auth } = await supabase.auth.getUser()
-  if (!auth.user) throw new Error('session')
-  const { error } = await supabase.from('profiles').update({ draft_platforms: clean }).eq('id', auth.user.id)
-  if (error) throw error
-}
-
 export function useDraftPlatforms(enabled = true) {
   return useQuery({ queryKey: DRAFT_PLATFORMS_KEY, queryFn: fetchDraftPlatforms, enabled, staleTime: 5 * 60_000 })
 }

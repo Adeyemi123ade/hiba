@@ -8,9 +8,8 @@ This is a standalone product with no dependency on any other project.
 
 ## Stack
 
-React 18 + TypeScript, Vite, Tailwind CSS v4, TanStack Query (server state),
-Zustand (UI state), React Router v6, Supabase (auth, database, storage,
-realtime, edge functions). See `Technical_architecture.png` / `System_Architecture.png`
+React 19 + TypeScript, Vite, Tailwind CSS v4, TanStack Query (server state),
+React Router, Supabase (auth, database, storage, realtime, edge functions). See `Technical_architecture.png` / `System_Architecture.png`
 in the project artifacts for the full picture.
 
 ## Getting started

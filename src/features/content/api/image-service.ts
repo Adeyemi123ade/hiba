@@ -196,12 +196,6 @@ export async function moveImage(postId: string, current: PostImageItem[], index:
   return next
 }
 
-export async function saveImageAlt(postId: string, current: PostImageItem[], index: number, alt: string): Promise<PostImageItem[]> {
-  const next = current.map((img, i) => (i === index ? { ...img, alt: alt.trim().slice(0, IMAGE_ALT_MAX) || null } : img))
-  await saveList(postId, next)
-  return next
-}
-
 /** A short-lived private link for showing the preview. */
 export async function imagePreviewUrl(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from(IMAGE_BUCKET).createSignedUrl(path, 60 * 60)
