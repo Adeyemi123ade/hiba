@@ -13,6 +13,7 @@ import { TermsCheckbox } from '@/features/legal/terms-checkbox'
 import { acceptTerms, saveOnboarding } from '@/features/onboarding/api/onboarding-service'
 import { StepInput } from '@/features/onboarding/components/step-input'
 import { ICONS } from '@/features/onboarding/icons'
+import { HibaLogo } from '@/components/brand/hiba-logo'
 import {
   STEPS, defaultPrefs, formatAnswer, isAnswered, normalizeAnswers, sanitizeText, validateStep, writePrefs, type Answers,
 } from '@/features/onboarding/steps'
@@ -279,8 +280,7 @@ export function OnboardingPage() {
 
   const logo = (
     <div className="flex items-center gap-2">
-      <span className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-dark)] text-lg font-bold text-white">H</span>
-      <span className="text-xl font-bold text-[var(--color-ink)]">Hiba</span>
+      <HibaLogo className="!h-6" />
     </div>
   )
 
