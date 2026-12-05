@@ -19,6 +19,18 @@ function requireSupabaseSettings(mode: string) {
       + 'The previous deployment stays live.',
     )
   }
+  // A pasting slip (5 Dec 2026: "on<tab>" before the key) also stops the build instead of breaking sign-in.
+  const problem = settingsFormatProblem(env.VITE_SUPABASE_URL!, env.VITE_SUPABASE_ANON_KEY!)
+  if (problem) throw new Error(`${problem} Fix it in Vercel > Settings > Environment Variables, then redeploy. The previous deployment stays live.`)
+}
+
+/** Checks the shape only (never the secret itself): a Supabase address, and an anon or publishable key. */
+export function settingsFormatProblem(url: string, key: string): string | null {
+  if (!/^https:\/\/[a-z0-9]{20}\.supabase\.co\/?$/.test(url)) return 'VITE_SUPABASE_URL must look like https://xxxx.supabase.co, with nothing before or after it.'
+  if (!/^(eyJ[\w-]+\.[\w-]+\.[\w-]+|sb_publishable_[\w-]+)$/.test(key)) {
+    return 'VITE_SUPABASE_ANON_KEY is not in the right format: it must start with eyJ (or sb_publishable_), with no spaces, tabs or other text before or after it.'
+  }
+  return null
 }
 
 /** Runs the check above when building (not for the dev server or tests). */

@@ -11,7 +11,7 @@ import { defineConfig, devices } from '@playwright/test'
  */
 const staging = Boolean(process.env.E2E_SUPABASE_URL && process.env.E2E_SUPABASE_ANON_KEY)
 const supabaseUrl = staging ? process.env.E2E_SUPABASE_URL! : 'https://fake.supabase.test'
-const anonKey = staging ? process.env.E2E_SUPABASE_ANON_KEY! : 'fake-anon-key'
+const anonKey = staging ? process.env.E2E_SUPABASE_ANON_KEY! : 'eyJmYWtl.eyJmYWtlLWFub24ta2V5.ZmFrZQ'  // shaped like a real key; not a real key
 const port = 4173
 
 export default defineConfig({
