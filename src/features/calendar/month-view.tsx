@@ -39,7 +39,11 @@ const DOT: Record<string, string> = {
   failed: 'bg-red-600',
 }
 
-/** H09-S02: a month calendar. Tap a day to see its posts, or put an approved post on it. */
+/**
+ * H09-S02: a month calendar. Tap a day to see its posts, or put an approved post on it.
+ * Compact (owner, 5 Dec 2026, HPD-201): the whole month fits at a glance; each day shows its date
+ * and a coloured dot per post. The day's posts are listed beside it on computers, below on phones.
+ */
 export function MonthView({ ahead, userId }: {
   /** Scheduled and failed posts (any date), from the page's query. */
   ahead: CalendarPost[]
@@ -71,23 +75,23 @@ export function MonthView({ ahead, userId }: {
   const dayPosts = byDay.get(selected.toDateString()) ?? []
 
   return (
-    <>
-      <Card>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
+    <div className="mb-4 grid items-start gap-4 md:grid-cols-[19rem_minmax(0,1fr)]">
+      <Card className="!mb-0 !p-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-[var(--color-text-primary)]">
             {month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
           </h2>
           <div className="flex items-center gap-1">
-            <button type="button" onClick={() => move(-1)} aria-label="Previous month" className="rounded-[var(--radius-sm)] border border-[var(--color-border)] p-1.5"><ChevronLeft size={18} /></button>
+            <button type="button" onClick={() => move(-1)} aria-label="Previous month" className="rounded-[var(--radius-sm)] border border-[var(--color-border)] p-1"><ChevronLeft size={16} /></button>
             <button type="button" onClick={() => { setMonth(new Date(today.getFullYear(), today.getMonth(), 1)); setSelected(today) }}
-              className="rounded-[var(--radius-sm)] border border-[var(--color-border)] px-3 py-1 text-sm font-semibold">Today</button>
-            <button type="button" onClick={() => move(1)} aria-label="Next month" className="rounded-[var(--radius-sm)] border border-[var(--color-border)] p-1.5"><ChevronRight size={18} /></button>
+              className="rounded-[var(--radius-sm)] border border-[var(--color-border)] px-2 py-0.5 text-xs font-semibold">Today</button>
+            <button type="button" onClick={() => move(1)} aria-label="Next month" className="rounded-[var(--radius-sm)] border border-[var(--color-border)] p-1"><ChevronRight size={16} /></button>
           </div>
         </div>
-        <div className="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-[var(--color-text-secondary)]" aria-hidden="true">
-          {WEEKDAYS.map((d) => <div key={d}>{d}</div>)}
+        <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-[var(--color-text-secondary)]" aria-hidden="true">
+          {WEEKDAYS.map((d) => <div key={d}>{d.slice(0, 2)}</div>)}
         </div>
-        <div className="mt-1 grid grid-cols-7 gap-1" role="grid" aria-label="Days">
+        <div className="mt-1 grid grid-cols-7 gap-0.5" role="grid" aria-label="Days">
           {days.map((d) => {
             const list = byDay.get(d.toDateString()) ?? []
             const inMonth = d.getMonth() === month.getMonth()
@@ -96,30 +100,21 @@ export function MonthView({ ahead, userId }: {
             return (
               <button key={d.toISOString()} type="button" role="gridcell" aria-selected={isSel} aria-label={label}
                 onClick={() => setSelected(d)}
-                className={clsx('flex min-h-14 flex-col items-start rounded-[var(--radius-sm)] border p-1 text-left sm:min-h-20',
-                  isSel ? 'border-[var(--color-primary-dark)] bg-[var(--color-primary-soft)]' : 'border-[var(--color-border)]',
+                className={clsx('flex h-10 flex-col items-center justify-center gap-0.5 rounded-[var(--radius-sm)] text-sm transition-colors',
+                  isSel ? 'bg-[var(--color-primary-soft)] ring-1 ring-[var(--color-primary-dark)]' : 'hover:bg-[var(--color-bg-light-green)]',
                   !inMonth && 'opacity-40')}>
-                <span className={clsx('text-xs tabular-nums', sameDay(d, today) ? 'rounded-full bg-[var(--color-primary-dark)] px-1.5 font-bold text-white' : 'text-[var(--color-text-primary)]')}>
+                <span className={clsx('flex h-6 w-6 items-center justify-center rounded-full tabular-nums leading-none',
+                  sameDay(d, today) ? 'bg-[var(--color-primary-dark)] font-bold text-white' : 'text-[var(--color-text-primary)]')}>
                   {d.getDate()}
                 </span>
-                {/* Small screens: dots. Larger: the first lines. */}
-                <span className="mt-1 flex flex-wrap gap-0.5 sm:hidden">
-                  {list.slice(0, 4).map((p) => <span key={p.id} className={clsx('h-1.5 w-1.5 rounded-full', DOT[p.status] ?? 'bg-slate-400')} />)}
-                </span>
-                <span className="mt-1 hidden w-full flex-col gap-0.5 sm:flex">
-                  {list.slice(0, 2).map((p) => (
-                    <span key={p.id} className="flex w-full items-center gap-1 truncate text-[11px] text-[var(--color-text-primary)]">
-                      <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', DOT[p.status] ?? 'bg-slate-400')} />
-                      <span className="truncate">{timeOf(whenOf(p))} {firstLine(p.body, 30)}</span>
-                    </span>
-                  ))}
-                  {list.length > 2 && <span className="text-[11px] text-[var(--color-text-secondary)]">+{list.length - 2} more</span>}
+                <span className="flex h-1.5 gap-0.5">
+                  {list.slice(0, 3).map((p) => <span key={p.id} className={clsx('h-1.5 w-1.5 rounded-full', DOT[p.status] ?? 'bg-slate-400')} />)}
                 </span>
               </button>
             )
           })}
         </div>
-        <p className="mt-2 flex flex-wrap gap-3 text-xs text-[var(--color-text-secondary)]">
+        <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-[var(--color-text-secondary)]">
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sky-500" /> Scheduled</span>
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-600" /> Posted</span>
           <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-red-600" /> Needs attention</span>
@@ -127,8 +122,8 @@ export function MonthView({ ahead, userId }: {
         </p>
       </Card>
 
-      <Card>
-        <h2 className="mb-2 text-lg font-semibold text-[var(--color-text-primary)]">
+      <Card className="!mb-0 !p-4">
+        <h2 className="mb-2 text-base font-semibold text-[var(--color-text-primary)]">
           {selected.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
         </h2>
         {dayPosts.length ? (
@@ -155,7 +150,7 @@ export function MonthView({ ahead, userId }: {
         )}
         {selected >= today && <ScheduleOnDay day={selected} userId={userId} />}
       </Card>
-    </>
+    </div>
   )
 }
 
