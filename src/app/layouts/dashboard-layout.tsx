@@ -11,6 +11,7 @@ import { SuccessMessages } from '@/components/ui/success-message'
 import { useSession } from '@/features/auth/use-session'
 import { useIsAdmin } from '@/features/admin/admin-api'
 import { SettingsPanel } from '@/features/settings/settings-panel'
+import { HibaLogo } from '@/components/brand/hiba-logo'
 import { openScreen, useSettingsLink } from '@/features/settings/settings-nav'
 
 const NAV = [
@@ -64,7 +65,7 @@ export function DashboardLayout() {
     <div className="flex min-h-screen bg-[var(--color-bg-cream)]">
       <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col gap-1 border-r border-[var(--color-border)] bg-[var(--color-surface)] p-4 lg:flex">
         <div className="mb-4 flex items-center justify-between px-3">
-          <span className="text-xl font-bold text-[var(--color-ink)]">Hiba</span>
+          <HibaLogo className="!h-6" />
           <NotificationBell where="sidebar" />
         </div>
         <nav aria-label="Main" className="flex flex-col gap-1">
@@ -96,7 +97,7 @@ export function DashboardLayout() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3 lg:hidden">
-          <span className="text-lg font-bold text-[var(--color-ink)]">Hiba</span>
+          <HibaLogo />
           <div className="flex items-center gap-3">
             <NotificationBell where="header" />
             {isAdmin && <NavLink to="/admin" className="text-sm font-medium text-[var(--color-primary-dark)]">Admin</NavLink>}

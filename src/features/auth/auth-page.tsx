@@ -31,7 +31,8 @@ const HEADINGS: Record<Mode, string> = {
 export function AuthPage() {
   // After deleting an account, Settings sends the person here with a message to show.
   const arrivedWith = (useLocation().state as { notice?: unknown } | null)?.notice
-  const [mode, setMode] = useState<Mode>('register')
+  // The landing page Sign in link opens the sign-in form (/auth?mode=login, HPD-203); otherwise registration.
+  const [mode, setMode] = useState<Mode>(() => (new URLSearchParams(window.location.search).get('mode') === 'login' ? 'login' : 'register'))
   const [email, setEmail] = useState('')
   const [notice, setNotice] = useState<string | null>(() => takeSignInNotice() ?? (typeof arrivedWith === 'string' ? arrivedWith : null))
   // Signing out may open this page a moment before the message arrives, so pick it up then too.

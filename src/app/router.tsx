@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { DashboardLayout } from '@/app/layouts/dashboard-layout'
-import { LandingPage } from '@/app/routes/landing-page'
+import { LandingPage } from '@/features/landing/landing-page'
+import { HowItWorksPage } from '@/features/landing/how-it-works-page'
 import { NotFoundPage } from '@/app/routes/not-found-page'
 import { ProfilePage } from '@/app/routes/profile-page'
 import { AuthPage } from '@/features/auth/auth-page'
@@ -21,6 +22,7 @@ import { RequireAdmin } from '@/features/admin/require-admin'
 // Route map — Front-end Architecture, section 2 (Routing Structure).
 export const router = createBrowserRouter([
   { path: '/', element: <LandingPage /> },
+  { path: '/how-it-works', element: <HowItWorksPage /> },
   { path: '/auth', element: <AuthPage /> },
   { path: '/auth/callback', element: <AuthCallbackPage /> },
   { path: '/terms', element: <TermsPage /> },
