@@ -1026,7 +1026,10 @@ export function CapturePage() {
         </Banner>
       )}
 
-      <Card>
+      {/* Owner, 5 Dec 2026 (HPD-202): a short heading so the card is not blank, and it answers the pointer. */}
+      <Card className="transition-[border-color,box-shadow] duration-200 hover:border-[var(--color-primary-light)] hover:shadow-md focus-within:border-[var(--color-primary-light)] focus-within:shadow-md">
+        <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">Record your idea</h2>
+        <p className="mb-3 mt-0.5 text-sm text-[var(--color-text-secondary)]">Talk it through or type it. I&apos;ll help you shape it into a post.</p>
         <label htmlFor="idea" className="sr-only">Your idea</label>
         {openedSavedId && (
           <p role="status" className="mb-2 rounded-[var(--radius-sm)] bg-[var(--color-primary-soft)] px-3 py-2 text-sm text-[var(--color-primary-dark)]">

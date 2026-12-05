@@ -91,8 +91,8 @@
   }
 }
 
-/* Settings panel slides in from the right (HPD-194). */
+/* Settings panel slides in from the left (HPD-194, HPD-202). */
 @keyframes hiba-panel-in {
-  from { transform: translateX(24px); opacity: 0; }
+  from { transform: translateX(-24px); opacity: 0; }
   to { transform: none; opacity: 1; }
 }
