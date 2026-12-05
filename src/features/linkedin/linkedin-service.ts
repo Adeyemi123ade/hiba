@@ -128,11 +128,6 @@ export function publishToLinkedIn(postId: string) {
   return call<{ published: true; url: string | null; warning?: string; image?: boolean; images?: number; attachment?: boolean }>({ action: 'publish', postId })
 }
 
-/** Posts ONE approved follow-up comment under the person's published LinkedIn post. */
-export async function postLinkedInComment(commentId: string): Promise<void> {
-  await call<{ published: boolean }>({ action: 'comment', commentId })
-}
-
 /**
  * Checks the LinkedIn function on the server is up to date (it can send images and post comments).
  * An older copy answers "bad request" to this check: then the app must not post, because the old

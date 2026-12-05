@@ -125,7 +125,6 @@ export class ContentError extends Error {
 
 /** The last daily-limit answer, so every screen's message can say when more is available. */
 let lastLimit: ContentError['limit'] = null
-export const rememberLimit = (limit: ContentError['limit']) => { lastLimit = limit }
 
 const LIMIT_WHAT: Record<LimitedAction, string> = {
   draft: 'new drafts',
@@ -394,30 +393,6 @@ export interface Angle {
   created_at: string
 }
 
-const ANGLE_COLUMNS = 'id, idea_id, kind, title, summary, status, created_at'
-
-/** Every angle for one idea, oldest first, including discarded ones (the screen hides those). */
-export async function fetchAngles(ideaId: string): Promise<Angle[]> {
-  const { data, error } = await supabase
-    .from('angles')
-    .select(ANGLE_COLUMNS)
-    .eq('idea_id', ideaId)
-    .order('created_at', { ascending: true })
-  if (error) throw toContentError(error)
-  return (data ?? []) as Angle[]
-}
-
-/** Asks Hiba for new angles (three at a time). Returns every angle for the idea. */
-export async function suggestAngles(ideaId: string): Promise<Angle[]> {
-  const data = await invokeDrafting<{ angles: Angle[] }>({ ideaId, mode: 'angles' })
-  return data.angles ?? []
-}
-
-/** Save for later, discard, or bring back an angle. Only the status can change. */
-export async function setAngleStatus(angleId: string, status: Exclude<AngleStatus, 'chosen'>): Promise<void> {
-  const { error } = await supabase.from('angles').update({ status }).eq('id', angleId)
-  if (error) throw toContentError(error)
-}
 
 const offlineNow = () => typeof navigator !== 'undefined' && !navigator.onLine
 
