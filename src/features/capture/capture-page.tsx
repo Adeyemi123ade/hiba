@@ -160,6 +160,8 @@ export function CapturePage() {
         return joined.slice(0, IDEA_MAX)
       })
     }, []),
+    // Kept on this device until its text arrives (HPD-197).
+    { keepAs: userId ? `${userId}:capture-idea` : null },
   )
 
   // From Home (HPD-191): "Record an idea" starts the microphone, "Type it instead" puts the cursor in the box.
@@ -1098,7 +1100,10 @@ export function CapturePage() {
           <div role="alert" className="mt-2 flex flex-wrap items-center gap-2 text-sm text-red-700">
             <span>{speech.error} You can also type your idea.</span>
             {speech.canRetry && (
-              <button type="button" className={outlineBtn} onClick={speech.retry} disabled={!online}>Try again</button>
+              <>
+                <button type="button" className={outlineBtn} onClick={speech.retry} disabled={!online || speech.transcribing}>Retry transcription</button>
+                <button type="button" className="text-sm font-semibold text-[var(--color-text-secondary)] underline" onClick={speech.removeRecording}>Remove recording</button>
+              </>
             )}
           </div>
         )}

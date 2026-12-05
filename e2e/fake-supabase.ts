@@ -31,6 +31,9 @@ export async function signInBefore(page: Page, user: FakeUser) {
 
 type Handler = (route: Route, body: unknown) => unknown | Promise<unknown>
 
+/** Return this from a handler that answered the request itself (for example route.abort() for a dropped connection). */
+export const HANDLED = Symbol('handled')
+
 export interface Fake {
   rpc: Record<string, Handler>
   functions: Record<string, Handler>
@@ -68,7 +71,9 @@ export async function fakeSupabase(page: Page, setup: Partial<Fake> = {}): Promi
       const name = path.slice('/functions/v1/'.length)
       fake.calls.push({ kind: 'function', name, body })
       const handler = fake.functions[name]
-      return handler ? json(200, await handler(route, body)) : json(404, { error: 'not_found' })
+      if (!handler) return json(404, { error: 'not_found' })
+      const answer = await handler(route, body)
+      return answer === HANDLED ? undefined : json(200, answer)
     }
     if (path.startsWith('/rest/v1/')) {
       const table = path.slice('/rest/v1/'.length)

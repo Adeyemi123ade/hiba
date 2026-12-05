@@ -8,6 +8,7 @@ import { useSpeechInput } from '@/features/onboarding/use-speech-input'
 import { ICONS } from '@/features/onboarding/icons'
 import { PlatformLogo } from '@/components/ui/platform-logo'
 import type { Platform } from '@/features/content/api/content-service'
+import { useSession } from '@/features/auth/use-session'
 
 interface StepInputProps {
   step: OnboardingStep
@@ -217,7 +218,11 @@ function TextEntry({ step, value, onChange, onSubmit }: Omit<StepInputProps, 'va
   const valueRef = useRef(value)
   valueRef.current = value
   const limit = (text: string) => (step.maxLength ? text.slice(0, step.maxLength) : text)
-  const speech = useSpeechInput((text) => onChange(limit(`${valueRef.current} ${text}`.trim())))
+  const { session } = useSession()
+  const userId = session?.user.id
+  // Kept on this device until its text arrives (HPD-197).
+  const speech = useSpeechInput((text) => onChange(limit(`${valueRef.current} ${text}`.trim())),
+    { keepAs: userId ? `${userId}:step:${step.id}` : null })
   const [pasteError, setPasteError] = useState<string | null>(null)
 
   async function paste() {
@@ -299,7 +304,11 @@ function TextEntry({ step, value, onChange, onSubmit }: Omit<StepInputProps, 'va
         <p role="alert" className="mt-3 text-sm text-red-700">
           {speech.error ?? pasteError}{' '}
           {speech.error && speech.canRetry && (
-            <button type="button" className="font-semibold underline" onClick={speech.retry}>Try again</button>
+            <>
+              <button type="button" className="font-semibold underline" onClick={speech.retry} disabled={speech.transcribing}>Retry transcription</button>
+              {' '}
+              <button type="button" className="font-semibold text-[var(--color-text-secondary)] underline" onClick={speech.removeRecording}>Remove recording</button>
+            </>
           )}
         </p>
       )}

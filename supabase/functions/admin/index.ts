@@ -15,6 +15,7 @@
 // APP_ORIGINS is already set for the other functions.
 // Deploy: npx supabase functions deploy admin --project-ref <project ref>
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { withOrigin } from '../_shared/cors.ts'
 
 // A ban this long is permanent in practice; reactivating lifts it.
 const BAN = '876000h'
@@ -23,15 +24,7 @@ const cors = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
-const CORS_ORIGINS = (Deno.env.get('APP_ORIGINS') ?? Deno.env.get('ALLOWED_ORIGIN') ?? '')
-  .split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)
-function withOrigin(res: Response, origin: string | null): Response {
-  const headers = new Headers(res.headers)
-  headers.set('Access-Control-Allow-Origin',
-    !CORS_ORIGINS.length ? '*' : origin && CORS_ORIGINS.includes(origin) ? origin : CORS_ORIGINS[0])
-  headers.set('Vary', 'Origin')
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
-}
+// Which addresses may call this from a browser: _shared/cors.ts (secret APP_ORIGINS).
 
 type ErrorCode = 'bad_request' | 'unauthorized' | 'forbidden' | 'server_error'
 function reply(status: number, body: unknown) {

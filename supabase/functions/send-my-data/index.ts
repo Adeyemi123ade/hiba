@@ -24,6 +24,7 @@
 // Deploy: paste this file into the dashboard as a function named send-my-data, or
 //   npx supabase functions deploy send-my-data --project-ref dyqmzgebcbalboecncjv
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { withOrigin } from '../_shared/cors.ts'
 
 const BUCKET = 'data-exports'
 const LINK_DAYS = 7
@@ -35,15 +36,7 @@ const cors = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
-const CORS_ORIGINS = (Deno.env.get('APP_ORIGINS') ?? Deno.env.get('ALLOWED_ORIGIN') ?? '')
-  .split(',').map((s) => s.trim().replace(/\/+$/, '')).filter(Boolean)
-function withOrigin(res: Response, origin: string | null): Response {
-  const headers = new Headers(res.headers)
-  headers.set('Access-Control-Allow-Origin',
-    !CORS_ORIGINS.length ? '*' : origin && CORS_ORIGINS.includes(origin) ? origin : CORS_ORIGINS[0])
-  headers.set('Vary', 'Origin')
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
-}
+// Which addresses may call this from a browser: _shared/cors.ts (secret APP_ORIGINS).
 
 type ErrorCode = 'bad_request' | 'unauthorized' | 'email_mismatch' | 'rate_limited' | 'not_found'
   | 'not_configured' | 'send_failed' | 'server_error'

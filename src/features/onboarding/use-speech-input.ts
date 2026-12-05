@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { TRANSCRIBE_ERROR_TEXT, TranscribeError, transcribeAudio } from '@/features/voice/transcribe-service'
+import { loadRecording, removeRecording, saveRecording } from '@/features/voice/saved-recordings'
 
 /** Longest recording, so the file stays well under the server's 10 MB limit. */
 export const MAX_SECONDS = 5 * 60
@@ -19,6 +20,9 @@ const MIC_ERRORS: Record<string, string> = {
   NotFoundError: 'No microphone was found on this device.',
   NotReadableError: 'Your microphone is being used by another app. Close it, then try again.',
 }
+
+/** Shown when a recording from earlier (before a refresh) is waiting to be turned into text. */
+export const RESTORED_TEXT = 'You have a recording that was not turned into text yet. Tap "Retry transcription", or remove it.'
 
 export const formatSeconds = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -55,8 +59,10 @@ export function livePreviewCtor(): RecognitionCtor | null {
  * Voice input. Records the person's voice, then sends it to OpenAI's transcription service
  * (through Hiba's server) for far better accuracy than the browser's own voice typing.
  * `onText` receives the finished text. The last recording is kept, so a failed attempt can be retried.
+ * With `keepAs`, the recording is also saved on this device until its text arrives or it is removed,
+ * so it survives a refresh (HPD-197). Use a name that includes the person's id.
  */
-export function useSpeechInput(onText: (text: string) => void) {
+export function useSpeechInput(onText: (text: string) => void, { keepAs = null }: { keepAs?: string | null } = {}) {
   const supported =
     typeof window !== 'undefined' && typeof MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)
   const [listening, setListening] = useState(false)
@@ -84,6 +90,10 @@ export function useSpeechInput(onText: (text: string) => void) {
   // Length of the last recording in seconds, sent with it (also on "Try again").
   const lastLength = useRef(0)
   const discard = useRef(false)
+  // One transcription at a time, so the same recording is never sent twice at once.
+  const inFlight = useRef(false)
+  // A recording from before a refresh is waiting (see keepAs).
+  const [restored, setRestored] = useState(false)
   const tick = useRef<ReturnType<typeof setInterval> | null>(null)
   const cbRef = useRef(onText)
   useEffect(() => {
@@ -146,23 +156,52 @@ export function useSpeechInput(onText: (text: string) => void) {
     releaseMic()
   }, [releaseMic])
 
+  // A recording saved on this device earlier and never turned into text: offer it again.
+  useEffect(() => {
+    if (!keepAs) return
+    let current = true
+    void loadRecording(keepAs).then((saved) => {
+      if (!current || !saved || lastAudio.current || inFlight.current) return
+      lastAudio.current = saved.audio
+      lastLength.current = saved.seconds
+      setRestored(true)
+      setError(RESTORED_TEXT)
+      setCanRetry(true)
+    })
+    return () => { current = false }
+  }, [keepAs])
+
   const send = useCallback(async (audio: Blob) => {
+    if (inFlight.current) return
+    inFlight.current = true
     setTranscribing(true)
     setError(null)
     setCanRetry(false)
+    // Saved before sending, so even closing the tab now does not lose it.
+    if (keepAs) await saveRecording(keepAs, audio, lastLength.current)
     try {
       const text = await transcribeAudio(audio, lastLength.current)
       lastAudio.current = null
+      if (keepAs) void removeRecording(keepAs)
+      setRestored(false)
       setLive('')
       cbRef.current(text)
     } catch (e) {
       const code = e instanceof TranscribeError ? e.code : 'failed'
+      const keep = code === 'offline' || code === 'network' || code === 'failed' || code === 'busy'
       setError(TRANSCRIBE_ERROR_TEXT[code])
-      setCanRetry(code === 'offline' || code === 'failed' || code === 'busy')
+      setCanRetry(keep)
+      // Nothing to retry (for example too long, or no words heard): do not keep it on the device.
+      if (!keep) {
+        lastAudio.current = null
+        setRestored(false)
+        if (keepAs) void removeRecording(keepAs)
+      }
     } finally {
+      inFlight.current = false
       setTranscribing(false)
     }
-  }, [])
+  }, [keepAs])
 
   /** Finish recording and turn it into text. */
   const stop = useCallback(() => {
@@ -196,12 +235,20 @@ export function useSpeechInput(onText: (text: string) => void) {
     discard.current = true
     if (recorder.current?.state === 'recording' || recorder.current?.state === 'paused') recorder.current.stop()
     lastAudio.current = null
+    if (keepAs) void removeRecording(keepAs)
+    setRestored(false)
     setCanRetry(false)
     setError(null)
     setLive('')
-  }, [])
+  }, [keepAs])
 
   const start = useCallback(async () => {
+    // A recording is still waiting for its text: never record over it without the person choosing to.
+    if (lastAudio.current) {
+      setError('Your last recording is not turned into text yet. Tap "Retry transcription", or remove it to record again.')
+      setCanRetry(true)
+      return
+    }
     setError(null)
     setCanRetry(false)
     let media: MediaStream
@@ -285,15 +332,17 @@ export function useSpeechInput(onText: (text: string) => void) {
 
   /** Sends the last recording again after a failure. */
   const retry = useCallback(() => {
-    if (lastAudio.current && !transcribing) void send(lastAudio.current)
-  }, [send, transcribing])
+    if (lastAudio.current) void send(lastAudio.current)
+  }, [send])
 
   const interim = listening
     ? `Recording ${formatSeconds(seconds)} of ${formatSeconds(MAX_SECONDS)}. Tap stop when you are done.`
     : transcribing ? 'Turning your voice into text...' : ''
 
   return {
-    supported, listening, paused, transcribing, seconds, interim, error, canRetry, reachedLimit, live, analyser, canPause,
+    supported, listening, paused, transcribing, seconds, interim, error, canRetry, reachedLimit, live, analyser, canPause, restored,
     toggle, start, stop, pause, resume, cancel, retry,
+    /** Remove the waiting recording (from this page and this device). */
+    removeRecording: cancel,
   }
 }
