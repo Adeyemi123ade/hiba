@@ -427,7 +427,7 @@ export const spec = {
       name: 'ideas', schema: 'Idea', summary: 'ideas',
       description: 'Your captured ideas (typed or voice). `saved_at` set = saved for later.',
       filters: [filter('id', 'eq.<uuid>'), filter('saved_at', 'not.is.null')],
-      insert: 'Save a new idea (1 to 3000 characters). `user_id` must be you.',
+      insert: 'Save a new idea (1 to 2000 characters). `user_id` must be you.',
       insertSchema: ref('IdeaInsert'),
     }),
     ...table({
@@ -655,8 +655,8 @@ export const spec = {
         },
       },
       ProfileUpdate: { type: 'object', properties: { preferred_name: { type: 'string' }, first_name: { type: 'string' }, last_name: { type: 'string' }, onboarding: { type: 'object', additionalProperties: true }, onboarding_completed: { type: 'boolean' }, terms_accepted_at: time, terms_version: { type: 'string' }, draft_platforms: { type: 'array', items: ref('Platform') }, notify: { type: 'object', additionalProperties: { type: 'boolean' } } } },
-      Idea: { type: 'object', properties: { id: uuid, user_id: uuid, body: { type: 'string', minLength: 1, maxLength: 3000 }, source: { type: 'string', enum: ['typed', 'voice'] }, saved_at: nullable(time), created_at: time } },
-      IdeaInsert: { type: 'object', required: ['user_id', 'body'], properties: { user_id: uuid, body: { type: 'string', minLength: 1, maxLength: 3000 }, source: { type: 'string', enum: ['typed', 'voice'], default: 'typed' }, saved_at: nullable(time) } },
+      Idea: { type: 'object', properties: { id: uuid, user_id: uuid, body: { type: 'string', minLength: 1, maxLength: 2000 }, source: { type: 'string', enum: ['typed', 'voice'] }, saved_at: nullable(time), created_at: time } },
+      IdeaInsert: { type: 'object', required: ['user_id', 'body'], properties: { user_id: uuid, body: { type: 'string', minLength: 1, maxLength: 2000 }, source: { type: 'string', enum: ['typed', 'voice'], default: 'typed' }, saved_at: nullable(time) } },
       PostImageItem: { type: 'object', properties: { path: { type: 'string' }, alt: nullable({ type: 'string' }) } },
       PostAttachment: { type: 'object', properties: { path: { type: 'string' }, kind: { type: 'string', enum: ['video', 'document'] }, title: { type: 'string' }, bytes: { type: 'integer' } } },
       Post: {
