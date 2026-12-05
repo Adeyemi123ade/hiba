@@ -1061,7 +1061,9 @@ export function CapturePage() {
             aria-invalid={Boolean(fieldError)}
             aria-describedby={fieldError ? 'idea-error idea-count' : 'idea-count'}
             placeholder={speech.supported ? 'Type or tap the microphone to talk.' : 'Type your idea.'}
-            className="min-h-[170px] w-full resize-y rounded-t-[var(--radius-md)] bg-transparent p-3 text-[var(--color-text-primary)] focus:outline-none"
+            // Smaller box (owner, 5 Dec 2026, HPD-198); while recording it shrinks so the waveform and Stop stay in view on phones.
+            className={clsx('w-full resize-y rounded-t-[var(--radius-md)] bg-transparent p-3 text-[var(--color-text-primary)] focus:outline-none',
+              recording ? 'min-h-[64px]' : 'min-h-[110px] sm:min-h-[130px]')}
           />
           {recording ? (
             <div className="border-t border-[var(--color-border)]">

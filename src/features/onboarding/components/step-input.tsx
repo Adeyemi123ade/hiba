@@ -248,14 +248,14 @@ function TextEntry({ step, value, onChange, onSubmit }: Omit<StepInputProps, 'va
     autoFocus: true,
     'aria-label': step.label,
     className:
-      'w-full resize-none bg-transparent text-lg text-[var(--color-text-primary)] outline-none placeholder:text-[var(--color-text-secondary)]/60',
+      'w-full resize-none bg-transparent text-base text-[var(--color-text-primary)] outline-none placeholder:text-[var(--color-text-secondary)]/60',
   }
 
   return (
     <div>
-      <div className="flex items-start gap-3 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-bg-cream)] px-5 py-4">
+      <div className="flex items-center gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-cream)] px-4 py-2">
         {step.kind === 'longtext' ? (
-          <textarea {...common} rows={5} onChange={(e) => onChange(e.target.value)}
+          <textarea {...common} rows={4} onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onSubmit() }} />
         ) : (
           <input {...common} type="text" autoComplete="off" onChange={(e) => onChange(e.target.value)} />

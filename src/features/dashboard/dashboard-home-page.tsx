@@ -26,6 +26,9 @@ function firstLine(post: Post | undefined) {
   return line.length > 70 ? `${line.slice(0, 67)}...` : line
 }
 
+/** "sulaimon adeyemi" shows as "Sulaimon Adeyemi" (owner, 5 Dec 2026, HPD-198). Only first letters change. */
+const capitalName = (name: string) => name.replace(/(^|[\s-])(\p{Ll})/gu, (_m, sep: string, ch: string) => sep + ch.toUpperCase())
+
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 /**
@@ -43,7 +46,7 @@ export function DashboardHomePage() {
   const activity = useQuery({ queryKey: ['activity', userId], queryFn: fetchActivity, enabled: Boolean(userId), staleTime: 60_000 })
   const unfinished = loadCaptureDraft(userId)
 
-  const name = profile?.preferred_name?.trim()
+  const name = profile?.preferred_name?.trim() ? capitalName(profile.preferred_name.trim()) : ''
   const all = posts.data ?? []
   const waiting = all.filter((p) => AWAITING_REVIEW.includes(p.status))
   const ready = all.filter((p) => p.status === 'approved')
@@ -71,7 +74,8 @@ export function DashboardHomePage() {
       )}
 
       {/* Share your idea: the microphone stays the main element (owner, 5 Dec 2026). */}
-      <Card className="flex flex-col items-center gap-3 py-8 text-center">
+      {/* Generous space under it, about one card's height, so it stands apart (owner, 5 Dec 2026, HPD-198). */}
+      <Card className="!mb-14 flex flex-col items-center gap-3 py-8 text-center sm:!mb-20">
         <button
           type="button"
           onClick={() => navigate('/dashboard/capture?start=voice')}

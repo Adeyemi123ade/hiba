@@ -87,7 +87,8 @@ export function DashboardLayout() {
           type="button"
           onClick={signOut}
           disabled={signingOut}
-          className="mt-auto flex items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-sm text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-light-green)] disabled:opacity-60"
+          // A clear button: green with white text (owner, 5 Dec 2026, HPD-198).
+          className="mt-auto flex items-center justify-center gap-2 rounded-[var(--radius-md)] bg-[var(--color-primary-dark)] px-3 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#126a32] disabled:opacity-60"
         >
           <LogOut size={18} aria-hidden="true" /> {signingOut ? 'Signing out...' : 'Sign out'}
         </button>
