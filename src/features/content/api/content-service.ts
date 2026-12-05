@@ -50,7 +50,7 @@ export interface IdeaWithPosts {
   posts: Post[]
 }
 
-export const IDEA_MAX = 2000
+export const IDEA_MAX = 3000
 export const PLATFORMS: { id: Platform; name: string; limit: number; maxWords: number }[] = [
   { id: 'linkedin', name: 'LinkedIn', limit: 3000, maxWords: 300 },
   { id: 'x', name: 'X thread', limit: 280, maxWords: 150 },
