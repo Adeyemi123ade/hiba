@@ -10,7 +10,7 @@ test('landing: hero, trust line, set up steps, journey, closing band, and no hor
   await expect(page.getByRole('img', { name: /smiling woman/ })).toBeVisible()
   const trust = page.getByRole('list', { name: 'What you get' })
   for (const t of ['Free to start', 'No post without your approval', 'No card needed']) await expect(trust).toContainText(t)
-  await expect(page.getByRole('heading', { name: 'Set up in three steps' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Set up in a few steps' })).toBeVisible()
   await expect(page.getByRole('heading', { name: "You don't need to do it all alone." })).toBeVisible()
   await expect(page.locator('.cc')).toHaveCount(6)
   await expect(page.getByRole('heading', { name: 'Your next post starts with one thought.' })).toBeVisible()

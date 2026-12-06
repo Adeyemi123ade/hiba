@@ -62,7 +62,7 @@ export function AuthPage() {
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-4 sm:py-8">
-     <div className="flex w-full max-w-md flex-col items-stretch gap-3 sm:gap-4">
+     <div className="flex w-full max-w-sm flex-col items-stretch gap-3">
       <title>{HEADINGS[mode]} · Hiba</title>
       <meta name="robots" content="noindex" />
       <h1 className="text-center text-xl font-bold text-[var(--color-text-primary)] sm:text-2xl">{HEADINGS[mode]}</h1>

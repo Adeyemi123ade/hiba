@@ -75,7 +75,7 @@ export function ResetPasswordForm({ email, onDone, onChangeEmail, onBackToSignIn
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="flex w-full flex-col gap-3">
+    <form noValidate onSubmit={handleSubmit} className="flex w-full flex-col gap-2.5">
       <p className="text-sm text-[var(--color-text-secondary)]">
         If an account exists for <span className="font-medium text-[var(--color-text-primary)]">{email}</span>, we sent it a 6-digit code.
       </p>
