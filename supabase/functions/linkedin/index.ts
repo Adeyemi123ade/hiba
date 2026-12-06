@@ -433,7 +433,7 @@ const cors = {
 
 type ErrorCode =
   | 'bad_request' | 'unauthorized' | 'not_found' | 'not_configured' | 'state_invalid' | 'linkedin_failed'
-  | 'not_connected' | 'linkedin_expired' | 'not_approved' | 'already_published' | 'rate_limited'
+  | 'not_connected' | 'linkedin_expired' | 'not_approved' | 'already_published' | 'rate_limited' | 'publish_unconfirmed'
   | 'too_long' | 'image_failed' | 'media_failed' | 'server_error' | 'post_not_published' | 'comment_not_allowed' | 'comment_unconfirmed'
 
 function reply(status: number, body: unknown) {
@@ -642,8 +642,14 @@ async function handle(req: Request): Promise<Response> {
       result = await createPost(accessToken, conn.member_id, text, media)
     }
     if (result.kind === 'no_answer') {
-      await release()
-      return fail(502, 'linkedin_failed', 'LinkedIn did not answer. Please check your LinkedIn profile before trying again.')
+      // LinkedIn may have posted it without answering. Never put it back to approved here: a second
+      // press could post it twice (pre-beta audit, HPD-204). It is marked failed with this reason, as the
+      // background publisher does, and the person moves it back to approved only after checking LinkedIn.
+      await db.from('posts').update({
+        status: 'failed',
+        failure_reason: 'LinkedIn did not answer, so Hiba could not confirm whether this post went out. Check your LinkedIn profile before trying again.',
+      }).eq('id', postId).eq('status', 'scheduled')
+      return fail(502, 'publish_unconfirmed')
     }
     if (result.kind === 'expired') {
       await release()

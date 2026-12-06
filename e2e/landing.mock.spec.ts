@@ -44,7 +44,7 @@ test('questions open in a panel, one card per question, and close again', async 
   await expect(panel.locator('details')).toHaveCount(10)
   await expect(panel.getByText(/designed to help you communicate in your own voice/)).toBeVisible()
   await panel.getByText('Will Hiba publish anything without my approval?').click()
-  await expect(panel.getByText(/unless you choose that in Settings/)).toBeVisible()
+  await expect(panel.getByText(/Hiba only picks the time for the posts you have approved/)).toBeVisible()
   await panel.getByRole('button', { name: 'Close questions' }).click()
   await expect(panel).toBeHidden()
   await expect(page).toHaveURL(/\/$/)

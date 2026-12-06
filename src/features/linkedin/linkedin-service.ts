@@ -10,7 +10,7 @@ export interface LinkedInConnection {
 }
 
 export type LinkedInErrorCode =
-  | 'offline' | 'session_expired' | 'not_configured' | 'state_invalid' | 'linkedin_failed' | 'not_connected'
+  | 'offline' | 'session_expired' | 'not_configured' | 'state_invalid' | 'linkedin_failed' | 'publish_unconfirmed' | 'not_connected'
   | 'linkedin_expired' | 'not_approved' | 'already_published' | 'rate_limited' | 'too_long' | 'image_failed' | 'media_failed' | 'cancelled'
   | 'post_not_published' | 'comment_not_allowed' | 'comment_unconfirmed' | 'unknown'
 
@@ -32,6 +32,8 @@ export const LINKEDIN_ERROR_TEXT: Record<LinkedInErrorCode, string> = {
   not_configured: 'Posting to LinkedIn is not available right now. Please try again later.',
   state_invalid: 'That LinkedIn sign in was too old or did not start here. Please press Connect LinkedIn again.',
   linkedin_failed: 'LinkedIn did not accept this just now. Nothing was posted. Please try again in a moment.',
+  // LinkedIn did not answer: the post may be live. It is marked failed, never offered for a second press (HPD-204).
+  publish_unconfirmed: 'LinkedIn did not answer, so Hiba could not confirm whether this post went out. Check your LinkedIn profile first. If it is not there, open the post in Posts and choose Try again.',
   not_connected: 'Connect your LinkedIn account first.',
   linkedin_expired: 'Your LinkedIn connection has expired. Reconnect LinkedIn, then try again.',
   not_approved: 'Only approved posts can be published. Approve this post first.',
