@@ -5,13 +5,13 @@ export type LegalSection = [heading: string, paragraphs: string[]]
 // Last reviewed 22 Nov 2026 (HPD-156): images on the device, voice transcription, usage records,
 // LinkedIn as the only connected account, and Delete account in Settings (HPD-157).
 export const PRIVACY: LegalSection[] = [
-  ['1. Who we are', [`Hiba ("Hiba", "we", "us") is an AI-assisted tool that helps professionals turn their ideas into posts for LinkedIn, X and Substack. Hiba is operated by ${OPERATOR}, based in Nigeria, who is responsible for your personal information. This policy explains what personal information we collect, why, and the choices you have.`, `Contact for all privacy questions: ${CONTACT_EMAIL}.`]],
+  ['1. Who we are', [`Hiba ("Hiba", "we", "us") is an AI-assisted tool that helps professionals turn their ideas into LinkedIn posts. Hiba is operated by ${OPERATOR}, based in Nigeria, who is responsible for your personal information. This policy explains what personal information we collect, why, and the choices you have.`, `Contact for all privacy questions: ${CONTACT_EMAIL}.`]],
   ['2. Information we collect', [
     'Account: your email address and password (stored only as a secure hash by our authentication provider, never in plain text). If you use Google sign-in, we receive your name and email from Google.',
     'Profile and onboarding answers: your name, profession, goals, audience, tone, topics, platforms, posting frequency, approval preference, and any writing samples you choose to share.',
     'Your content: ideas you type or speak, transcripts, drafts, posts, comments and schedules.',
     'Images and files: your image library is kept on your own device, not on our servers (see section 10). When you add an image, video or document to a post, Hiba keeps a private copy until the post is published, so scheduled posts can go out while your device is off.',
-    'Connected accounts: if you connect LinkedIn, the access tokens and profile identifiers needed to post on your behalf, and basic performance figures where LinkedIn provides them. LinkedIn is the only account you can connect; drafts for X and Substack are copied out and posted by you.',
+    'Connected accounts: if you connect LinkedIn, the access tokens and profile identifiers needed to post on your behalf, and basic performance figures where LinkedIn provides them. LinkedIn is the only account you can connect. X and Facebook are planned and not available yet.',
     'Usage records: how many drafts, rewrites, transcriptions and other AI requests you make, and their estimated cost, so we can apply daily limits and keep Hiba affordable.',
     'Technical data: IP address, browser and device type, and logs used for security and troubleshooting.',
   ]],
@@ -43,11 +43,11 @@ export const PRIVACY: LegalSection[] = [
 
 export const TERMS: LegalSection[] = [
   ['1. Agreement', [`These Terms are an agreement between you and ${OPERATOR} ("Hiba", "we", "us"). By creating an account or using Hiba you agree to these Terms and to our Privacy Policy. If you do not agree, please do not use Hiba.`]],
-  ['2. The service', ['Hiba helps you capture ideas, draft posts with AI, add your own images and files, and schedule or publish posts to LinkedIn. You can also have drafts written for X and Substack and post them yourself. Hiba does not generate images. Features may change as the product develops.']],
+  ['2. The service', ['Hiba helps you capture ideas, draft posts with AI, add your own images and files, and schedule or publish posts to LinkedIn. X and Facebook are planned and not available yet. Hiba does not generate images. Features may change as the product develops.']],
   ['3. Eligibility', ['You must be at least 18 and able to enter a binding agreement.']],
   ['4. Your account', ['Give accurate information, keep your password secure, and tell us promptly if you suspect unauthorised access. You are responsible for activity on your account.']],
   ['5. Your content and AI output', ['You own the content you provide, including your images and files. You give us a limited licence to host, process and transmit it only to run Hiba, for example to generate drafts and to publish when you ask. Only add images and files you have the right to use.', 'AI-generated drafts can contain mistakes or resemble existing material. You are responsible for reviewing anything before it is published under your name, and for making sure it is accurate and lawful.']],
-  ['6. Connected platforms', ['LinkedIn is currently the only account you can connect. LinkedIn, X, Substack and similar services have their own terms, which you must follow. You authorise Hiba to post on LinkedIn on your behalf only as you approve or configure. Platforms may limit or end access at any time, and we are not responsible for their decisions. You can disconnect at any time.']],
+  ['6. Connected platforms', ['LinkedIn is currently the only account you can connect. LinkedIn and similar services have their own terms, which you must follow. You authorise Hiba to post on LinkedIn on your behalf only as you approve or configure. Platforms may limit or end access at any time, and we are not responsible for their decisions. You can disconnect at any time.']],
   ['7. Automatic posting', ['If you choose a mode that publishes without per-post approval, you accept that posts will go out on your schedule without a separate review.']],
   ['8. Acceptable use', ["Do not use Hiba to break the law, infringe others' rights, harass or deceive people, send spam, spread malware, impersonate others, scrape or overload the service, or bypass security. We may suspend accounts that do."]],
   ['9. Our intellectual property', ["Hiba's software, design and brand belong to us. You may not copy or resell them without permission."]],
