@@ -43,7 +43,7 @@ export function LandingPage() {
 
   return (
     <div className="lp">
-      <title>Hiba · Let's show your values to the world</title>
+      <title>Hiba. Your Professional Brand Manager.</title>
       <SiteHeader faqHref="#faq" />
       <main>
         <section className="hero" aria-labelledby="hero-title">
@@ -65,7 +65,7 @@ export function LandingPage() {
 
         <section className="band setup" aria-labelledby="setup-title">
           <div className="wrap"><div className="inner">
-            <h2 id="setup-title">Set up in three steps</h2>
+            <h2 id="setup-title">Set up in a few steps</h2>
             <ol className="zz">
               {SETUP.map(([h, p]) => <li key={h} className="zi"><h3>{h}</h3><p>{p}</p></li>)}
             </ol>
