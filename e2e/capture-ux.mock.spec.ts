@@ -92,7 +92,7 @@ test('capture shows only the box until there is text, then the actual counts and
   await start(page)
   await page.goto('/dashboard/capture')
   const box = page.locator('#idea')
-  await expect(box).toHaveAttribute('placeholder', 'Type or tap the microphone to talk.')
+  await expect(box).toHaveAttribute('placeholder', 'Speak or type')
   await expect(page.getByRole('button', { name: 'Draft my post' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Save for later' })).toHaveCount(0)
   await expect(page.getByText(/characters left|left today|Write for/)).toHaveCount(0)
@@ -192,4 +192,28 @@ test('Sign out: in the sidebar on a computer, inside Settings, Profile on a phon
   }
   await visibleSignOut.click()
   await expect(page).toHaveURL(/\/auth/)
+})
+
+test('Capture: one heading, topics fill the box with a starter, the box grows as you type (HPD-206)', async ({ page }) => {
+  await start(page)
+  await page.goto('/dashboard/capture')
+  await expect(page.getByRole('heading', { name: /Share your moment, and I.ll help you turn it into a post/ })).toBeVisible()
+  await expect(page.getByText(/Record your idea|Talk it through or type it/)).toHaveCount(0)
+  const box = page.locator('#idea')
+  await page.getByRole('group', { name: 'Pick a topic to start from' }).getByRole('button', { name: 'Practical lesson' }).click()
+  await expect(box).toHaveValue(/^5 lessons I learned from \n\n1\.\n2\.\n3\.\n4\.\n5\./)
+  await expect(page.getByRole('button', { name: 'Practical lesson' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(box).toBeFocused()
+
+  // The box grows with the text: nothing scrolls inside it.
+  const before = (await box.boundingBox())!.height
+  await box.fill(Array.from({ length: 30 }, (_, i) => `Line ${i + 1} of my idea.`).join('\n'))
+  const after = (await box.boundingBox())!.height
+  expect(after).toBeGreaterThan(before)
+  expect(await box.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+
+  // With my own words in the box, a topic goes under them.
+  await box.fill('My own thought.')
+  await page.getByRole('button', { name: 'Personal story' }).click()
+  await expect(box).toHaveValue(/^My own thought\.\n\nA moment from my work that stayed with me:/)
 })

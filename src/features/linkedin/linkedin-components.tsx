@@ -13,7 +13,7 @@ import type { PostAttachment } from '@/features/content/api/media-service'
 import { AttachmentCard } from '@/features/capture/post-attachment'
 import { fetchComments, type PostComment } from '@/features/content/api/comments-service'
 import {
-  SCHEDULE_ERROR_TEXT, ScheduleError, cancelSchedule, checkScheduleTime, formatWhen, fromLocalInput, schedulePost,
+  SCHEDULE_ERROR_TEXT, SCHEDULE_MIN_LEAD_MIN, ScheduleError, cancelSchedule, checkScheduleTime, formatWhen, fromLocalInput, schedulePost,
   suggestedTime, timeZoneName, toLocalInput, type ScheduleErrorCode,
 } from '@/features/content/api/schedule-service'
 import { PlatformLogo } from '@/components/ui/platform-logo'
@@ -330,7 +330,7 @@ export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished
           {mode === 'schedule' && (
             <div className="mt-2">
               <label htmlFor={`when-${postId}`} className="block text-sm font-semibold text-[var(--color-text-primary)]">When should Hiba post it?</label>
-              <input id={`when-${postId}`} type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + 5 * 60_000))}
+              <input id={`when-${postId}`} type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + SCHEDULE_MIN_LEAD_MIN * 60_000))}
                 onChange={(e) => { setWhen(e.target.value); setScheduleError(null) }}
                 className="mt-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-bg-cream)] px-2 py-1.5 text-sm" />
               <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
@@ -469,7 +469,7 @@ export function ScheduledBox({ postId, scheduledFor, followUps, onChange }: {
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <label className="text-xs font-semibold">
             New time ({timeZoneName()})
-            <input type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + 5 * 60_000))}
+            <input type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + SCHEDULE_MIN_LEAD_MIN * 60_000))}
               onChange={(e) => { setWhen(e.target.value); setError(null) }}
               className="mt-1 block rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-white px-2 py-1.5 text-sm font-normal" />
           </label>

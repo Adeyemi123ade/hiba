@@ -14,7 +14,7 @@ import type { PostAttachment } from '@/features/content/api/media-service'
 import { AttachmentCard } from '@/features/capture/post-attachment'
 import { fetchComments } from '@/features/content/api/comments-service'
 import {
-  SCHEDULE_ERROR_TEXT, ScheduleError, checkScheduleTime, fromLocalInput, schedulePost, suggestedTime, timeZoneName, toLocalInput,
+  SCHEDULE_ERROR_TEXT, SCHEDULE_MIN_LEAD_MIN, ScheduleError, cancelSchedule, checkScheduleTime, fromLocalInput, schedulePost, suggestedTime, timeZoneName, toLocalInput,
   type ScheduleErrorCode,
 } from '@/features/content/api/schedule-service'
 
@@ -84,6 +84,16 @@ export function ApprovedConfirmation({
         setError('Posting to LinkedIn is being updated right now. Nothing was posted, so your post is safe. Please try again a little later.')
         return
       }
+      // HPD-206: a scheduled post can go out now. Its time is cleared first, so it is never posted twice.
+      if (scheduledFor) {
+        try {
+          await cancelSchedule(postId)
+        } catch (e) {
+          setError(SCHEDULE_ERROR_TEXT[e instanceof ScheduleError ? e.code : 'unknown'])
+          return
+        }
+        onScheduleChange(null)
+      }
       const res = await publishToLinkedIn(postId)
       const sent = typeof res.images === 'number' ? res.images : res.image ? 1 : 0
       const missing = attachment ? res.attachment === false : sent < images.length
@@ -138,7 +148,7 @@ export function ApprovedConfirmation({
               <CalendarClock size={20} aria-hidden="true" /> Schedule: when should it go out?
             </label>
             <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-              <input id={`when-${postId}`} type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + 5 * 60_000))}
+              <input id={`when-${postId}`} type="datetime-local" value={when} min={toLocalInput(new Date(Date.now() + SCHEDULE_MIN_LEAD_MIN * 60_000))}
                 onChange={(e) => { setWhen(e.target.value); setError(null) }}
                 className="h-12 w-full flex-1 rounded-[var(--radius-sm)] border-2 border-[var(--color-primary)] bg-white px-3 text-base font-medium text-[var(--color-text-primary)]" />
               <button type="button" className={`${outlineBtn} h-12 border-2 px-6 text-base`} onClick={schedule} disabled={busy !== null}>
@@ -206,11 +216,7 @@ export function ApprovedConfirmation({
 
       <CancelledNotice />
 
-      {scheduledFor ? (
-        <div className="mt-3">
-          <button type="button" className={outlineBtn} onClick={onBackToEdit}><Pencil size={16} aria-hidden="true" /> Back to edit</button>
-        </div>
-      ) : connection.isLoading ? (
+      {connection.isLoading ? (
         <p className="mt-4 text-sm text-[var(--color-text-secondary)]">Checking your LinkedIn connection...</p>
       ) : connection.isError ? (
         <p role="alert" className="mt-4 text-sm text-[var(--color-error)]">
@@ -230,12 +236,13 @@ export function ApprovedConfirmation({
         </div>
       ) : (
         <>
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-            <button type="button" className={`${primaryBtn} h-12 text-base`} onClick={publish} disabled={busy !== null}>
+          {/* Owner, 7 Dec 2026 (HPD-206): Publish now under the post, on the left; also for a scheduled post. */}
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:justify-start">
+            <button type="button" className={`${primaryBtn} h-12 px-6 text-base`} onClick={publish} disabled={busy !== null}>
               {busy === 'publish' ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
               {busy === 'publish' ? 'Posting...' : 'Publish now'}
             </button>
-            <button type="button" className={`${outlineBtn} h-12 text-base`} onClick={onBackToEdit} disabled={busy !== null}>
+            <button type="button" className={`${outlineBtn} h-12 px-6 text-base`} onClick={onBackToEdit} disabled={busy !== null}>
               <Pencil size={18} aria-hidden="true" /> Back to edit
             </button>
           </div>

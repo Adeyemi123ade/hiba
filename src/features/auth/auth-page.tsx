@@ -138,11 +138,14 @@ export function AuthPage() {
           <button type="button" onClick={() => go('login')} className={`${authLink} font-bold`}>Back to sign in</button>
         )}
       </p>
-      <p className="text-center text-xs text-[var(--color-text-secondary)]">
-        <a href="/terms" className={`${authLink} underline`}>Terms of Service</a>
-        {' · '}
-        <a href="/privacy" className={`${authLink} underline`}>Privacy Policy</a>
-      </p>
+      {/* Owner, 7 Dec 2026 (HPD-206): on Create account the checkbox already links both, so no second pair. */}
+      {mode !== 'register' && (
+        <p className="text-center text-xs text-[var(--color-text-secondary)]">
+          <a href="/terms" className={`${authLink} underline`}>Terms of Service</a>
+          {' · '}
+          <a href="/privacy" className={`${authLink} underline`}>Privacy Policy</a>
+        </p>
+      )}
      </div>
     </div>
   )

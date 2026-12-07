@@ -23,6 +23,7 @@ import { PostTextBox } from '@/features/capture/post-text-box'
 import { attachChoices } from '@/features/capture/attachment-choices'
 import { IMAGE_MAX_COUNT, imageFields, imagesOf } from '@/features/content/api/image-service'
 import { AngleChooser } from '@/features/capture/angle-chooser'
+import { TopicStarters } from '@/features/capture/topic-starters'
 import { CommentsPanel } from '@/features/capture/comments-panel'
 import { LeftToday } from '@/features/content/left-today'
 import { ALLOWANCES_KEY, useDraftPlatforms } from '@/features/content/use-allowances'
@@ -135,6 +136,14 @@ export function CapturePage() {
 
   // HPD-188: the microphone in the draft editor adds to the draft where the cursor was, never replacing text.
   const caret = useRef<number | null>(null)
+  const ideaBox = useRef<HTMLTextAreaElement>(null)
+  // HPD-206: the idea box grows with its text (like a chat box), so the whole idea is always in view.
+  useEffect(() => {
+    const box = ideaBox.current
+    if (!box) return
+    box.style.height = 'auto'
+    box.style.height = `${box.scrollHeight}px`
+  }, [text])
   const activeRef = useRef<Post | undefined>(undefined)
   const draftSpeech = useSpeechInput(
     useCallback((heard: string) => {
@@ -1028,8 +1037,26 @@ export function CapturePage() {
 
       {/* Owner, 5 Dec 2026 (HPD-202): a short heading so the card is not blank, and it answers the pointer. */}
       <Card className="transition-[border-color,box-shadow] duration-200 hover:border-[var(--color-primary-light)] hover:shadow-md focus-within:border-[var(--color-primary-light)] focus-within:shadow-md">
-        <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">Record your idea</h2>
-        <p className="mb-3 mt-0.5 text-sm text-[var(--color-text-secondary)]">Talk it through or type it. I&apos;ll help you shape it into a post.</p>
+        {/* Owner, 7 Dec 2026 (HPD-206): one heading, then topics that fill the box with a starter. */}
+        <h2 className="mb-3 text-lg font-semibold text-[var(--color-text-primary)] [text-wrap:balance]">
+          Share your moment, and I&apos;ll help you turn it into a post that sounds just like you.
+        </h2>
+        <TopicStarters
+          value={text}
+          max={IDEA_MAX}
+          disabled={recording}
+          onPick={(next, at) => {
+            setText(next)
+            setFieldError(null)
+            setLimitNotice(null)
+            requestAnimationFrame(() => {
+              const box = ideaBox.current
+              if (!box) return
+              box.focus()
+              box.setSelectionRange(at, at)
+            })
+          }}
+        />
         <label htmlFor="idea" className="sr-only">Your idea</label>
         {openedSavedId && (
           <p role="status" className="mb-2 rounded-[var(--radius-sm)] bg-[var(--color-primary-soft)] px-3 py-2 text-sm text-[var(--color-primary-dark)]">
@@ -1042,6 +1069,7 @@ export function CapturePage() {
           fieldError ? 'border-[var(--color-error)]' : 'border-[var(--color-border)]',
         )}>
           <textarea
+            ref={ideaBox}
             id="idea"
             value={text}
             maxLength={IDEA_MAX}
@@ -1063,17 +1091,18 @@ export function CapturePage() {
             }}
             aria-invalid={Boolean(fieldError)}
             aria-describedby={fieldError ? 'idea-error idea-count' : 'idea-count'}
-            placeholder={speech.supported ? 'Type or tap the microphone to talk.' : 'Type your idea.'}
-            // Smaller box (owner, 5 Dec 2026, HPD-198); while recording it shrinks so the waveform and Stop stay in view on phones.
-            className={clsx('w-full resize-y rounded-t-[var(--radius-md)] bg-transparent p-3 text-[var(--color-text-primary)] focus:outline-none',
-              recording ? 'min-h-[64px]' : 'min-h-[110px] sm:min-h-[130px]')}
+            placeholder={speech.supported ? 'Speak or type' : 'Type your idea'}
+            // HPD-206: the box grows with what is written, never an inner scroll; the placeholder is very faint.
+            // While recording it stays short so the waveform and Stop stay in view on phones.
+            className={clsx('w-full resize-none overflow-hidden rounded-t-[var(--radius-md)] bg-transparent p-3 text-[var(--color-text-primary)] placeholder:text-[var(--color-text-primary)] placeholder:opacity-30 focus:outline-none',
+              recording ? 'max-h-40 min-h-[64px] !overflow-y-auto' : 'min-h-[110px] sm:min-h-[130px]')}
           />
           {recording ? (
             <div className="border-t border-[var(--color-border)]">
               <RecordingPanel speech={speech} slow={voiceSlow} />
             </div>
           ) : (
-            <div className="flex min-h-12 items-center justify-between gap-2 pb-2 pl-3 pr-2">
+            <div className="flex min-h-12 items-end justify-between gap-2 pb-3 pl-3 pr-3">
               <div className="min-w-0 text-sm text-[var(--color-text-secondary)]">
                 {hasText && (
                   <button type="button" onClick={startOver} className="rounded px-1.5 py-1 font-medium hover:text-[var(--color-primary-dark)]">Clear</button>
@@ -1084,9 +1113,9 @@ export function CapturePage() {
                   type="button"
                   onClick={() => void speech.start()}
                   aria-label={hasText ? 'Talk to add more' : 'Talk instead of typing'}
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)] transition-colors hover:bg-[var(--color-primary-light)]"
+                  className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)] transition-[background-color,transform] hover:scale-105 hover:bg-[var(--color-primary-light)]"
                 >
-                  <Mic size={20} aria-hidden="true" />
+                  <Mic size={21} aria-hidden="true" />
                 </button>
               )}
             </div>

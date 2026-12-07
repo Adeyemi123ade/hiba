@@ -49,16 +49,17 @@ const filled = () => [
   post('published', 'What I posted yesterday.', { published_at: '2026-12-03T08:00:00.000Z', external_url: LIVE_URL, updated_at: hoursFromNow(-30) }),
 ]
 
-test('Home: greeting, Share your idea, one card per kind of work, last published', async ({ page }) => {
+test('Home: greeting, the big microphone with Speak or type, one card per kind of work, last published', async ({ page }) => {
   await start(page, filled())
   await page.goto('/dashboard/home')
   // Saved as "sulaimon": shown with a capital first letter (HPD-198).
   await expect(page.getByRole('heading', { level: 1 })).toContainText(', Sulaimon')
   await expect(page.getByText('Let the world hear a real moment or experience from your day that is worth sharing.')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Share your idea' })).toBeVisible()
-  await expect(page.getByText(/Talk for a minute|Record an idea\b.*Talk/)).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Record an idea' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Type it instead' })).toBeVisible()
+  // HPD-206: only the big microphone and "Speak or type" stay on the card.
+  await expect(page.getByRole('button', { name: 'Share your idea by voice' })).toBeVisible()
+  await expect(page.getByText('Speak or type', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Share an idea by voice|Record an idea|Type it instead/)).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Share your idea' })).toHaveCount(0)
 
   // The posts themselves are not listed on Home any more; the cards carry the counts.
   await expect(page.getByText('First draft waiting for me.')).toHaveCount(0)
@@ -107,16 +108,16 @@ test('each card opens its list, with a way back to Home', async ({ page }) => {
   await expect(page.getByText('What I posted yesterday.')).toBeVisible()
 })
 
-test('Record an idea starts the microphone; Type it instead puts the cursor in the box', async ({ page }) => {
+test('the big microphone starts listening; type puts the cursor in the box', async ({ page }) => {
   await start(page, [])
   await page.goto('/dashboard/home')
-  await page.getByRole('link', { name: 'Record an idea' }).click()
+  await page.getByRole('button', { name: 'Share your idea by voice' }).click()
   await expect(page).toHaveURL(/\/dashboard\/capture$/)
   await expect(page.getByText(/Recording \d:\d\d/)).toBeVisible()
   await page.getByRole('button', { name: /Stop/ }).first().click()
 
   await page.goto('/dashboard/home')
-  await page.getByRole('link', { name: 'Type it instead' }).click()
+  await page.getByRole('link', { name: 'type', exact: true }).click()
   await expect(page).toHaveURL(/\/dashboard\/capture$/)
   await expect(page.locator('#idea')).toBeFocused()
 })

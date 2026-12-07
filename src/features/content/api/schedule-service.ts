@@ -2,13 +2,16 @@ import { supabase } from '@/lib/supabase'
 import type { Platform, PostStatus } from '@/features/content/api/content-service'
 
 /** H09: schedule, move and cancel LinkedIn posts. Hiba's publisher posts them when due. */
-export const SCHEDULE_MIN_LEAD_MIN = 5
+/** HPD-206 (owner, 7 Dec 2026): from 1 minute ahead (was 5). The publisher runs every 15 seconds. */
+export const SCHEDULE_MIN_LEAD_MIN = 1
+/** The time picker rounds to the minute, so the real check allows 30 seconds of that minute. */
+const SCHEDULE_MIN_LEAD_MS = 30_000
 export const SCHEDULE_MAX_DAYS = 365
 
 export type ScheduleErrorCode = 'too_soon' | 'too_far' | 'invalid' | 'posting_now' | 'changed' | 'offline' | 'session' | 'unknown'
 
 export const SCHEDULE_ERROR_TEXT: Record<ScheduleErrorCode, string> = {
-  too_soon: `Choose a time at least ${SCHEDULE_MIN_LEAD_MIN} minutes from now.`,
+  too_soon: 'Choose a time at least 1 minute from now.',
   too_far: 'Choose a time within the next year.',
   invalid: 'Choose a date and a time.',
   posting_now: 'Hiba is posting this right now, so it cannot be changed. Refresh in a minute to see the result.',
@@ -42,7 +45,7 @@ function toError(error: { message?: string; code?: string } | null): ScheduleErr
 /** A problem with the chosen time, or null when it is fine. */
 export function checkScheduleTime(when: Date | null): ScheduleErrorCode | null {
   if (!when || Number.isNaN(when.getTime())) return 'invalid'
-  if (when.getTime() < Date.now() + SCHEDULE_MIN_LEAD_MIN * 60_000) return 'too_soon'
+  if (when.getTime() < Date.now() + SCHEDULE_MIN_LEAD_MS) return 'too_soon'
   if (when.getTime() > Date.now() + SCHEDULE_MAX_DAYS * 86_400_000) return 'too_far'
   return null
 }
