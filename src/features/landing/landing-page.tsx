@@ -50,7 +50,7 @@ export function LandingPage() {
           <div className="bg"><img src={hero} width={1100} height={1100} alt="A smiling woman with headphones shares an idea on her phone." /></div>
           <div className="wrap">
             <div className="copy">
-              <h1 id="hero-title">Let's show<em>your values to the world.</em></h1>
+              <h1 id="hero-title">Let's showcase<em>your values to the world.</em></h1>
               <p className="lede">Share a thought from your daily activity by voice or type it. I'll save it for later, or draft a LinkedIn post that sounds just like you, then publish it on your schedule, only after you review and approve it.</p>
               <div className="cta">
                 <Link className="btn btn-primary" to={LINKS.start}>Get started <ArrowRight size={16} aria-hidden="true" /></Link>

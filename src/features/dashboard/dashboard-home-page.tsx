@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, ClipboardCheck, ExternalLink, History, Keyboard, Mic, Send } from 'lucide-react'
+import { CalendarDays, ClipboardCheck, ExternalLink, History, Mic, Send } from 'lucide-react'
 import { useSession } from '@/features/auth/use-session'
 import { useProfile } from '@/features/onboarding/use-profile'
 import { Banner } from '@/components/ui/banner'
@@ -84,21 +84,11 @@ export function DashboardHomePage() {
         >
           <Mic size={38} aria-hidden="true" />
         </button>
-        <h2 className="mt-2 text-lg font-semibold text-[var(--color-text-primary)]">Share your idea</h2>
-        <p className="max-w-md text-sm text-[var(--color-text-secondary)]">
-          Share an idea by voice or type it. I&apos;ll help you save it for later, or turn it into a meaningful
-          LinkedIn post that sounds just like you.
+        {/* Owner, 7 Dec 2026 (HPD-206): only "Speak or type" under the microphone; "type" opens Capture ready to type. */}
+        <p className="mt-2 text-base font-medium text-[var(--color-text-secondary)]">
+          Speak or{' '}
+          <Link to="/dashboard/capture?start=type" className="font-semibold text-[var(--color-primary-dark)] underline-offset-4 hover:underline">type</Link>
         </p>
-        <div className="mt-1 flex flex-wrap justify-center gap-2">
-          <Link to="/dashboard/capture?start=voice"
-            className="inline-flex items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--color-primary-dark)] px-4 py-2 text-sm font-semibold text-white">
-            <Mic size={16} aria-hidden="true" /> Record an idea
-          </Link>
-          <Link to="/dashboard/capture?start=type"
-            className="inline-flex items-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-primary)] px-4 py-2 text-sm font-semibold text-[var(--color-primary-dark)]">
-            <Keyboard size={16} aria-hidden="true" /> Type it instead
-          </Link>
-        </div>
       </Card>
 
       {posts.isLoading && (

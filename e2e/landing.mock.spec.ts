@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => { await fakeSupabase(page, {}) })
 
 test('landing: hero, trust line, set up steps, journey, closing band, and no horizontal scroll', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Let's show\s*your values to the world\./)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/Let's showcase\s*your values to the world\./)
   await expect(page.getByRole('img', { name: /smiling woman/ })).toBeVisible()
   const trust = page.getByRole('list', { name: 'What you get' })
   for (const t of ['Free to start', 'No post without your approval', 'No card needed']) await expect(trust).toContainText(t)
