@@ -217,3 +217,13 @@ test('Capture: one heading, topics fill the box with a starter, the box grows as
   await page.getByRole('button', { name: 'Personal story' }).click()
   await expect(box).toHaveValue(/^My own thought\.\n\nA moment from my work that stayed with me:/)
 })
+
+test('Capture topics: arrows scroll the row on a computer; none on a phone (HPD-207)', async ({ page }, info) => {
+  await start(page)
+  await page.goto('/dashboard/capture')
+  const more = page.getByRole('button', { name: 'Show more topics' })
+  if (info.project.name === 'phone') { await expect(more).toBeHidden(); return }
+  await expect(page.getByRole('button', { name: 'Show earlier topics' })).toHaveCount(0)
+  await more.click()
+  await expect(page.getByRole('button', { name: 'Show earlier topics' })).toBeVisible()
+})

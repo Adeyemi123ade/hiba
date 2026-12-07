@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { LogOut } from 'lucide-react'
-import { Card } from '@/components/ui/card'
 import { signOutUser } from '@/features/auth/api/auth-service'
 
 /**
@@ -23,11 +22,12 @@ export function SignOutSettings() {
   }
 
   return (
-    <Card>
+    // Owner, 7 Dec 2026 (HPD-207): red, around the middle of the screen, so nothing at the bottom covers it.
+    <div className="mt-[22vh]">
       <button type="button" onClick={signOut} disabled={busy}
-        className="flex w-full items-center justify-center gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] px-4 py-2.5 text-sm font-semibold text-[var(--color-text-primary)] hover:bg-[var(--color-bg-light-green)] disabled:opacity-60">
+        className="flex h-12 w-full items-center justify-center gap-2 rounded-[var(--radius-md)] bg-red-600 px-4 text-base font-semibold text-white shadow-sm transition-colors hover:bg-red-700 disabled:opacity-60">
         <LogOut size={18} aria-hidden="true" /> {busy ? 'Signing out...' : 'Sign out'}
       </button>
-    </Card>
+    </div>
   )
 }

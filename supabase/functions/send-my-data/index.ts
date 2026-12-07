@@ -25,6 +25,7 @@
 //   npx supabase functions deploy send-my-data --project-ref dyqmzgebcbalboecncjv
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { withOrigin } from '../_shared/cors.ts'
+import { brandedEmail, emailButton } from '../_shared/email-layout.ts'
 
 const BUCKET = 'data-exports'
 const LINK_DAYS = 7
@@ -67,17 +68,19 @@ export function emailBody(name: string, link: string, expires: Date) {
     `Download it here: ${link}`, '',
     `This link works until ${until}. After that the file is deleted.`,
     'Open read-me-first.html inside the ZIP file to see your data.', '',
-    'If you did not ask for this, change your password and contact us.', '',
+    'If you did not ask for this, kindly ignore this email, then change your password.', '',
     'Hiba',
   ].join('\n')
-  const html = `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;font-size:16px;line-height:1.5;color:#1a202c;max-width:520px">
-<p>${esc(hi)}</p>
-<p>Here is the copy of your Hiba data you asked for.</p>
-<p><a href="${esc(link)}" style="display:inline-block;background:#166534;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:8px">Download my data</a></p>
-<p>This link works until ${esc(until)}. After that the file is deleted.<br>Open <strong>read-me-first.html</strong> inside the ZIP file to see your data.</p>
-<p style="color:#4a5568;font-size:14px">If you did not ask for this, change your password and contact us.</p>
-<p>Hiba</p>
-</div>`
+  // HPD-207: the shared Hiba email card.
+  const html = brandedEmail({
+    appUrl: Deno.env.get('APP_URL') ?? undefined,
+    heading: 'Your Hiba data is ready',
+    content: `<p style="margin:0 0 14px">${esc(hi)}</p>
+<p style="margin:0 0 18px">Here is the copy of your Hiba data you asked for.</p>
+<p style="margin:0 0 18px">${emailButton(link, 'Download my data')}</p>
+<p style="margin:0">This link works until ${esc(until)}. After that the file is deleted.<br>Open <strong>read-me-first.html</strong> inside the ZIP file to see your data.</p>`,
+    ignoreLine: 'If you did not ask for this, kindly ignore this email, then change your password.',
+  })
   return { subject: 'Your Hiba data', text, html }
 }
 

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Check } from 'lucide-react'
 import hero from '@/assets/landing/hero.jpg'
 import { FaqPanel } from './faq'
 import { ClosingBand, SiteFooter, SiteHeader } from './site-chrome'
 import { LINKS } from './site'
+import { useSession } from '@/features/auth/use-session'
 import './landing.css'
 
 const SETUP = [
@@ -40,6 +41,11 @@ export function LandingPage() {
     cards.forEach((c, k) => { c.classList.add('pre'); (c as HTMLElement).style.transitionDelay = `${(k % 3) * 0.12}s`; io.observe(c) })
     return () => io.disconnect()
   }, [])
+
+  // HPD-207: someone already signed in goes to their Home, so the phone's Back button never walks
+  // out through the landing page, and reopening Hiba lands on Home.
+  const { session } = useSession()
+  if (session) return <Navigate to="/dashboard/home" replace />
 
   return (
     <div className="lp">

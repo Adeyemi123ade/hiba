@@ -11,3 +11,13 @@ test('Create account links Terms and Privacy once; Sign in still shows them', as
   await page.goto('/auth?mode=login')
   await expect(page.getByRole('link', { name: 'Terms of Service' })).toHaveCount(1)
 })
+
+test('Create account: Continue with Google waits for the Terms tick; Sign in does not (HPD-207)', async ({ page }) => {
+  await page.goto('/auth')
+  const google = page.getByRole('button', { name: 'Continue with Google' })
+  await expect(google).toBeDisabled()
+  await page.getByRole('checkbox').check()
+  await expect(google).toBeEnabled()
+  await page.goto('/auth?mode=login')
+  await expect(page.getByRole('button', { name: 'Continue with Google' })).toBeEnabled()
+})

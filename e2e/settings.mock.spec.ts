@@ -143,3 +143,24 @@ test('Posting rhythm: posts per week, preferred days, exact time and autopilot i
   expect(saved.approval).toBe('publish-automatically')
   expect(saved.workingPrefs).toEqual(expect.arrayContaining(['postingTime=07:30', 'postingDays=mon,tue,wed,thu,fri,sat']))
 })
+
+test('Profile: the name is a row with an arrow (no Edit), Sign out is red and in view (HPD-207)', async ({ page }) => {
+  await start(page)
+  await page.goto('/dashboard/home?settings=profile')
+  await expect(panel(page).getByRole('button', { name: /^Edit/ })).toHaveCount(0)
+  await panel(page).getByRole('button', { name: /Your name: Ada Tester/ }).click()
+  await expect(panel(page).getByLabel('First name')).toHaveValue('Ada')
+  await panel(page).getByRole('button', { name: 'Cancel' }).click()
+
+  const signOut = panel(page).getByRole('button', { name: 'Sign out' })
+  await expect(signOut).toHaveClass(/bg-red-600/)
+  // Fully on screen, above anything fixed at the bottom.
+  const box = (await signOut.boundingBox())!
+  expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height - 80)
+})
+
+test('signed in: the landing page goes straight to Home, so Back does not leave through it (HPD-207)', async ({ page }) => {
+  await start(page)
+  await page.goto('/')
+  await expect(page).toHaveURL(/\/dashboard\/home$/)
+})

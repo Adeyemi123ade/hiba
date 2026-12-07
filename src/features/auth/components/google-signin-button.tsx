@@ -14,7 +14,8 @@ function GoogleLogo() {
   )
 }
 
-export function GoogleSignInButton() {
+/** `needsTerms`: on Create account the button waits until the Terms box is ticked (HPD-207). */
+export function GoogleSignInButton({ needsTerms = false }: { needsTerms?: boolean }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -32,10 +33,12 @@ export function GoogleSignInButton() {
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <button type="button" className={authOutline} onClick={handleClick} disabled={busy}>
+      <button type="button" className={authOutline} onClick={handleClick} disabled={busy || needsTerms}
+        aria-describedby={needsTerms ? 'google-needs-terms' : undefined}>
         <GoogleLogo />
         {busy ? 'Opening Google...' : 'Continue with Google'}
       </button>
+      {needsTerms && <p id="google-needs-terms" className="text-center text-xs text-[var(--color-text-secondary)]">Tick the Terms box above to continue with Google.</p>}
       {error && <p role="alert" className={authFieldError}>{error}</p>}
     </div>
   )
