@@ -13,6 +13,8 @@ import { authFieldError, authInput, authLabel, authLink, authPrimary } from '@/f
 interface RegisterFormProps {
   initialEmail?: string
   onRegistered: (email: string) => void
+  /** HPD-207: the same tick also allows Continue with Google on this screen. */
+  onAcceptedChange?: (accepted: boolean) => void
 }
 
 type Field = 'firstName' | 'lastName' | 'email' | 'password' | 'confirm'
@@ -22,7 +24,7 @@ const FIELD_ID: Record<Field, string> = {
 }
 
 /** HPD-26: registration, following the owner's design. Each problem is shown beside its field. */
-export function RegisterForm({ initialEmail = '', onRegistered }: RegisterFormProps) {
+export function RegisterForm({ initialEmail = '', onRegistered, onAcceptedChange }: RegisterFormProps) {
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState(initialEmail)
@@ -153,7 +155,7 @@ export function RegisterForm({ initialEmail = '', onRegistered }: RegisterFormPr
       </div>
 
       <TermsCheckbox id="accept-terms" checked={accepted} error={termsError} linkClassName={authLink}
-        onChange={(v) => { setAccepted(v); if (v) setTermsError(null) }} />
+        onChange={(v) => { setAccepted(v); onAcceptedChange?.(v); if (v) setTermsError(null) }} />
 
       {error && <p role="alert" className={`${authFieldError} rounded-lg bg-red-50 px-3 py-2`}>{error}</p>}
 

@@ -11,6 +11,7 @@
 // Optional: APP_URL, the admin page link in the email (default https://hiba-neon.vercel.app).
 // Deploy: npx supabase functions deploy daily-report --no-verify-jwt --project-ref <project ref>
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { brandedEmail, emailButton } from '../_shared/email-layout.ts'
 
 /** The publisher runs every 15 seconds; no run for this long means it has stopped. */
 export const PUBLISHER_STALE_MINUTES = 10
@@ -79,8 +80,13 @@ Deno.serve(async (req) => {
   const adminPage = `${(Deno.env.get('APP_URL') ?? 'https://hiba-neon.vercel.app').replace(/\/+$/, '')}/admin`
   const footer = `Also today: ${summary.new_users} new sign-up(s), ${summary.expired_linkedin} expired LinkedIn connection(s).`
   const text = ['Hiba daily check: something needs a look.', '', ...found, '', footer, '', `Details: ${adminPage}`].join('\n')
-  const html = `<p>Hiba daily check: something needs a look.</p><ul>${found.map((p) => `<li>${escapeHtml(p)}</li>`).join('')}</ul>`
-    + `<p>${escapeHtml(footer)}</p><p><a href="${escapeHtml(adminPage)}">Open the admin page</a></p>`
+  // HPD-207: the shared Hiba email card.
+  const html = brandedEmail({
+    appUrl: Deno.env.get('APP_URL') ?? undefined,
+    heading: 'Daily check: something needs a look',
+    content: `<ul style="margin:0 0 16px;padding-left:20px">${found.map((p) => `<li style="margin-bottom:6px">${escapeHtml(p)}</li>`).join('')}</ul>`
+      + `<p style="margin:0 0 18px;color:#475569">${escapeHtml(footer)}</p><p style="margin:0">${emailButton(adminPage, 'Open the admin page')}</p>`,
+  })
 
   const res = await fetch('https://api.resend.com/emails', {
     method: 'POST',

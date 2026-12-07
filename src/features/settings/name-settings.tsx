@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Loader2, Pencil } from 'lucide-react'
+import { ChevronRight, Loader2, UserRound } from 'lucide-react'
+import { CardIcon } from '@/components/ui/card-row'
 import { Card } from '@/components/ui/card'
 import { SignInAgainButton } from '@/features/auth/components/sign-in-again-button'
 import { useSession } from '@/features/auth/use-session'
@@ -87,23 +88,30 @@ export function NameSettings() {
   }
 
   const shown = [names.data?.first_name, names.data?.last_name].filter(Boolean).join(' ')
+
+  // Owner, 7 Dec 2026 (HPD-207): a row with an arrow like the other Settings cards, no "Edit" button.
+  if (!editing) {
+    return (
+      <button type="button" onClick={open} disabled={!names.isSuccess} aria-label={`Your name${shown ? `: ${shown}` : ''}. Change it`}
+        className="group flex w-full items-center gap-4 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-left shadow-sm transition hover:border-[var(--color-primary-light)] hover:shadow-md focus-visible:outline-2 focus-visible:outline-[var(--color-primary)]">
+        <CardIcon icon={UserRound} size="lg" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-base font-semibold text-[var(--color-text-primary)]">Your name</span>
+          {names.isPending
+            ? <span className="mt-1 block h-4 w-40 animate-pulse rounded bg-[var(--color-border)]" aria-hidden="true" />
+            : <span className="mt-0.5 block truncate text-sm text-[var(--color-text-secondary)]">{shown || 'Not added yet'}</span>}
+        </span>
+        <ChevronRight size={20} aria-hidden="true" className="shrink-0 text-[var(--color-text-secondary)] transition-transform group-hover:translate-x-0.5" />
+      </button>
+    )
+  }
+
   return (
     <Card aria-labelledby="name-title">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="name-title" className="text-lg font-semibold text-[var(--color-text-primary)]">Your name</h2>
-          {names.isPending ? (
-            <div className="mt-1 h-4 w-40 animate-pulse rounded bg-[var(--color-border)]" aria-label="Loading your name" />
-          ) : !editing && (
-            <p className="mt-0.5 text-sm text-[var(--color-text-secondary)]">{shown || 'Not added yet'}</p>
-          )}
         </div>
-        {!editing && names.isSuccess && (
-          <button type="button" onClick={open} aria-label="Edit your name"
-            className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-sm font-medium text-[var(--color-primary-dark)] hover:bg-[var(--color-bg-light-green)]">
-            <Pencil size={14} aria-hidden="true" /> Edit
-          </button>
-        )}
       </div>
       <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Your legal name for your account. The name Hiba calls you is "Preferred name", under Your voice, About you.</p>
 

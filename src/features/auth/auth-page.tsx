@@ -34,6 +34,8 @@ export function AuthPage() {
   // The landing page Sign in link opens the sign-in form (/auth?mode=login, HPD-203); otherwise registration.
   const [mode, setMode] = useState<Mode>(() => (new URLSearchParams(window.location.search).get('mode') === 'login' ? 'login' : 'register'))
   const [email, setEmail] = useState('')
+  // HPD-207 (owner, 7 Dec 2026): on Create account, Google waits for the Terms tick too.
+  const [termsTicked, setTermsTicked] = useState(false)
   const [notice, setNotice] = useState<string | null>(() => takeSignInNotice() ?? (typeof arrivedWith === 'string' ? arrivedWith : null))
   // Signing out may open this page a moment before the message arrives, so pick it up then too.
   useEffect(() => {
@@ -74,7 +76,7 @@ export function AuthPage() {
       )}
 
       {mode === 'register' && (
-        <RegisterForm initialEmail={email} onRegistered={(e) => go('otp', e)} />
+        <RegisterForm initialEmail={email} onRegistered={(e) => go('otp', e)} onAcceptedChange={setTermsTicked} />
       )}
 
       {mode === 'login' && (
@@ -121,7 +123,7 @@ export function AuthPage() {
             or
             <div className="h-px flex-1 bg-slate-200" />
           </div>
-          <GoogleSignInButton />
+          <GoogleSignInButton needsTerms={mode === 'register' && !termsTicked} />
         </>
       )}
 

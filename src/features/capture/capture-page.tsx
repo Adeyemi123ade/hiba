@@ -1036,7 +1036,8 @@ export function CapturePage() {
       )}
 
       {/* Owner, 5 Dec 2026 (HPD-202): a short heading so the card is not blank, and it answers the pointer. */}
-      <Card className="transition-[border-color,box-shadow] duration-200 hover:border-[var(--color-primary-light)] hover:shadow-md focus-within:border-[var(--color-primary-light)] focus-within:shadow-md">
+      {/* HPD-207: the card sits a little lower, with space above it. */}
+      <Card className="mt-6 transition-[border-color,box-shadow] duration-200 hover:border-[var(--color-primary-light)] hover:shadow-md focus-within:border-[var(--color-primary-light)] focus-within:shadow-md sm:mt-12">
         {/* Owner, 7 Dec 2026 (HPD-206): one heading, then topics that fill the box with a starter. */}
         <h2 className="mb-3 text-lg font-semibold text-[var(--color-text-primary)] [text-wrap:balance]">
           Share your moment, and I&apos;ll help you turn it into a post that sounds just like you.
