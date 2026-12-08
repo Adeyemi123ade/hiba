@@ -108,7 +108,7 @@ export function LandingPage() {
 
         <ClosingBand />
       </main>
-      <SiteFooter />
+      <SiteFooter faqHref="#faq" />
       <FaqPanel open={faqOpen} onClose={closeFaq} />
     </div>
   )
