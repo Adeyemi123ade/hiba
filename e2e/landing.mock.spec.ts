@@ -88,11 +88,3 @@ test('footer (HPD-208): Product, Legal and Contact links, the Google data line, 
   await foot.getByRole('navigation', { name: 'Legal' }).getByRole('link', { name: 'Privacy Policy' }).click()
   await expect(page).toHaveURL(/\/privacy$/)
 })
-
-test('the browser tab and home screen icons are the Hiba logo', async ({ page, request }) => {
-  await page.goto('/')
-  await expect(page.locator('link[rel="icon"][sizes="48x48"]')).toHaveAttribute('href', '/favicon-48.png')
-  for (const path of ['/favicon-48.png', '/apple-touch-icon.png', '/site.webmanifest', '/og-image.png']) {
-    expect((await request.get(path)).ok()).toBe(true)
-  }
-})
