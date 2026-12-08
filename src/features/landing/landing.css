@@ -63,19 +63,9 @@
 .lp .fin h2 { font-size: clamp(26px, 3.4vw, 38px); line-height: 1.12; color: #fff; }
 .lp .fin p { color: var(--on-ink-2); margin-top: 8px; font-size: 17px; }
 .lp section.band.fin { padding-block: 64px; }
-/* HPD-208: the full footer. Four columns on a computer, stacked on a phone. */
-.lp footer.site-foot { background: var(--surface); border-top: 1px solid var(--border); color: var(--text-2); font-size: 15px; }
-.lp footer.site-foot .wrap { padding-block: 44px calc(28px + env(safe-area-inset-bottom, 0px)); }
-.lp footer.site-foot .cols { display: grid; grid-template-columns: 1fr; gap: 28px; }
-@media (min-width: 720px) { .lp footer.site-foot .cols { grid-template-columns: 1.6fr 1fr 1fr 1.2fr; gap: 32px; } }
-.lp footer.site-foot .about p { margin-top: 12px; max-width: 34ch; line-height: 1.55; }
-.lp footer.site-foot h2 { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 10px; }
-.lp footer.site-foot nav { display: flex; flex-direction: column; gap: 8px; }
-.lp footer.site-foot a { color: var(--text-2); text-decoration: none; overflow-wrap: anywhere; }
-.lp footer.site-foot a:hover { color: var(--green-dark); text-decoration: underline; }
-.lp footer.site-foot .google { margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--border); font-size: 14px; line-height: 1.55; }
-.lp footer.site-foot .google a { color: var(--green-dark); text-decoration: underline; }
-.lp footer.site-foot .copy { margin-top: 12px; font-size: 13px; }
+.lp footer { background: var(--surface); border-top: 1px solid var(--border); }
+.lp footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px 28px; padding-block: 24px calc(24px + env(safe-area-inset-bottom, 0px)); font-size: 14px; color: var(--text-2); }
+.lp footer nav { display: flex; gap: 22px; } .lp footer a { text-decoration: none; } .lp footer a:hover { color: var(--ink-2); }
 .lp .l-row { display: flex; align-items: center; gap: 14px; }
 
 /* hero: the photo is the background on the right, fading into the green, with the words over it */

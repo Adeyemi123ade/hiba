@@ -76,15 +76,3 @@ test('Questions from the How it works menu opens the panel on the landing page',
   await expect(page).toHaveURL(/\/#faq$/)
   await expect(page.getByRole('dialog', { name: 'You have a question for Hiba?' })).toBeVisible()
 })
-
-test('footer (HPD-208): Product, Legal and Contact links, the Google data line, and Privacy opens', async ({ page }) => {
-  await page.goto('/')
-  const foot = page.locator('footer')
-  for (const name of ['How it works', 'Questions', 'Sign in', 'Get started', 'Terms of Service']) {
-    await expect(foot.getByRole('navigation').getByRole('link', { name })).toBeVisible()
-  }
-  await expect(foot.getByRole('link', { name: /@/ })).toHaveAttribute('href', /^mailto:/)
-  await expect(foot).toContainText('Hiba receives only your name and email address from Google')
-  await foot.getByRole('navigation', { name: 'Legal' }).getByRole('link', { name: 'Privacy Policy' }).click()
-  await expect(page).toHaveURL(/\/privacy$/)
-})
