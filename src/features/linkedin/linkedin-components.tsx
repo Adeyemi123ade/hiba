@@ -135,38 +135,25 @@ export function LinkedInConnectionCard() {
 
 /**
  * HPD-209 (owner, 9 Dec 2026): post a published post again, for when it was deleted on LinkedIn.
- * One confirm, then the same text, pictures and approved comments go out as a new LinkedIn post,
- * and the new link replaces the old one. If LinkedIn does not take it, the post is back to Approved.
+ * "Are you sure?" Yes / Cancel. Yes puts the post back to Approved (the old link is dropped) and opens
+ * the usual final posting screen, with Repost now and Reschedule.
  */
-function PostAgain({ postId, onPublished, onBackToApproved }: {
+function PostAgain({ postId, onReady }: {
   postId: string
-  onPublished: (url: string | null) => void
-  onBackToApproved: (message: string, failed: boolean) => void
+  onReady: () => void
 }) {
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function postAgain() {
+  async function yes() {
     setBusy(true)
     setError(null)
     try {
       await prepareRepost(postId)
+      onReady()
     } catch (e) {
       setError(e instanceof Error ? e.message : LINKEDIN_ERROR_TEXT.unknown)
-      setBusy(false)
-      return
-    }
-    try {
-      const res = await publishToLinkedIn(postId)
-      setAsking(false)
-      onPublished(res.url)
-    } catch (e) {
-      const code = codeOf(e)
-      // LinkedIn did not answer: the server marked it failed, so it is never offered for a second press.
-      if (code === 'publish_unconfirmed') onBackToApproved(LINKEDIN_ERROR_TEXT.publish_unconfirmed, true)
-      else onBackToApproved(`${LINKEDIN_ERROR_TEXT[code]} Your post is back to Approved, so you can publish it when you are ready.`, false)
-    } finally {
       setBusy(false)
     }
   }
@@ -180,11 +167,11 @@ function PostAgain({ postId, onPublished, onBackToApproved }: {
   }
   return (
     <div className="w-full rounded-[var(--radius-sm)] bg-amber-50 p-3 text-sm text-amber-900">
-      <p>Did you delete it on LinkedIn? Posting again makes a new LinkedIn post with the same text, pictures and approved comments.</p>
+      <p>Are you sure?</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        <button type="button" className={primaryBtn} onClick={postAgain} disabled={busy}>
-          {busy ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Send size={16} aria-hidden="true" />}
-          {busy ? 'Posting...' : 'Post again'}
+        <button type="button" className={primaryBtn} onClick={yes} disabled={busy}>
+          {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+          Yes
         </button>
         <button type="button" className={outlineBtn} onClick={() => { setAsking(false); setError(null) }} disabled={busy}>Cancel</button>
       </div>
@@ -204,7 +191,7 @@ interface Preview {
   commentsFailed: boolean
 }
 
-export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished, onPublished, text, images, attachment = null, followUps, scheduledFor, onScheduleChange, onRepostBack }: {
+export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished, onPublished, text, images, attachment = null, followUps, scheduledFor, onScheduleChange, onRepostReady }: {
   postId: string
   ideaId: string
   publishedUrl: string | null
@@ -221,8 +208,8 @@ export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished
   scheduledFor: string | null
   /** After scheduling, moving or cancelling: the new time, or null when back to Approved. */
   onScheduleChange: (scheduledFor: string | null) => void
-  /** HPD-209: shows Post again on a published post. Called when it went back to Approved but did not post. */
-  onRepostBack?: (message: string, failed: boolean) => void
+  /** HPD-209: shows Post again on a published post. Called after Yes, when the post is back to Approved. */
+  onRepostReady?: () => void
 }) {
   const connection = useLinkedInConnection()
   const { busy: connecting, error: connectError, connect } = useConnectAction(`/dashboard/capture?idea=${ideaId}`)
@@ -248,7 +235,7 @@ export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished
             <ExternalLink size={16} aria-hidden="true" /> View on LinkedIn
           </a>
         )}
-        {onRepostBack && <PostAgain postId={postId} onPublished={onPublished} onBackToApproved={onRepostBack} />}
+        {onRepostReady && <PostAgain postId={postId} onReady={onRepostReady} />}
         {warning && <span className="text-xs text-amber-800">It is live on LinkedIn, but Hiba could not update its status. Refresh to see it.</span>}
         {imageMissing && (
           <span role="alert" className="text-xs text-red-700">

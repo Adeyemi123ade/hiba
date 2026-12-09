@@ -121,6 +121,8 @@ export function CapturePage() {
   const [approving, setApproving] = useState(false)
   // Publish automatically (HPD-163): what happened after Approve, for the post it applies to.
   const [autoNote, setAutoNote] = useState<{ postId: string; text: string } | null>(null)
+  /** HPD-209: posts being posted again, whose final check reads Repost now and Reschedule. */
+  const [reposting, setReposting] = useState<string[]>([])
   // HPD-177: approved LinkedIn posts open on the final check; these were reopened with Back to edit.
   const [editingApproved, setEditingApproved] = useState<string[]>([])
   // HPD-57: archive, restore and permanent delete of the open post.
@@ -725,6 +727,7 @@ export function CapturePage() {
               followUps={followUps}
               scheduledFor={active.status === 'scheduled' ? active.scheduled_for ?? null : null}
               note={autoNote?.postId === active.id ? autoNote.text : null}
+              repost={reposting.includes(active.id)}
               onBackToEdit={() => setEditingApproved((ids) => [...ids, active.id])}
               onScheduleChange={(at) => {
                 setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: at ? 'scheduled' : 'approved', scheduled_for: at } : p)))
@@ -923,13 +926,12 @@ export function CapturePage() {
                     queryClient.invalidateQueries({ queryKey: ['library'] })
                     queryClient.invalidateQueries({ queryKey: ['calendar'] })
                   }}
-                  onRepostBack={(message, failed) => {
-                    // Posting again did not go through: Approved again (on its final check), or Failed when
-                    // LinkedIn did not answer, so it is checked on LinkedIn before another try.
+                  onRepostReady={() => {
+                    // Yes on "Are you sure?": back to Approved, so the final posting screen opens with Repost now and Reschedule.
                     setPosts((list) => list.map((p) => (p.id === active.id
-                      ? { ...p, status: failed ? 'failed' : 'approved', failure_reason: failed ? message : null, external_url: null, scheduled_for: null }
+                      ? { ...p, status: 'approved', external_url: null, scheduled_for: null }
                       : p)))
-                    if (!failed) setAutoNote({ postId: active.id, text: message })
+                    setReposting((ids) => [...ids, active.id])
                     queryClient.invalidateQueries({ queryKey: ['home-posts'] })
                     queryClient.invalidateQueries({ queryKey: ['library'] })
                     queryClient.invalidateQueries({ queryKey: ['calendar'] })

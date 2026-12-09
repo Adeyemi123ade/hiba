@@ -172,12 +172,15 @@ test('Post again (HPD-209): a published post goes out again after one confirm, w
 
   // One confirm first; Cancel posts nothing.
   await page.getByRole('button', { name: 'Post again' }).click()
-  await expect(page.getByText('Did you delete it on LinkedIn?')).toBeVisible()
+  await expect(page.getByText('Are you sure?')).toBeVisible()
   await page.getByRole('button', { name: 'Cancel' }).click()
   expect(fake.calls.filter((c) => c.name === 'prepare_repost')).toHaveLength(0)
 
+  // Yes opens the usual final posting screen, with Repost now and Reschedule.
   await page.getByRole('button', { name: 'Post again' }).click()
-  await page.getByRole('button', { name: 'Post again' }).click()
+  await page.getByRole('button', { name: 'Yes' }).click()
+  await expect(page.getByRole('button', { name: 'Reschedule' })).toBeVisible()
+  await page.getByRole('button', { name: 'Repost now' }).click()
   await expect.poll(() => db.posts[0].external_url).toMatch(/urn:li:share:\d+$/)
   expect(db.posts[0].status).toBe('published')
   expect(fake.calls.filter((c) => c.name === 'prepare_repost')).toHaveLength(1)

@@ -30,8 +30,10 @@ const outlineBtn =
  * check) and Back to edit (the post stays Approved). Publishing and scheduling use the same calls as before.
  */
 export function ApprovedConfirmation({
-  postId, ideaId, text, images, attachment, followUps, scheduledFor, note, onBackToEdit, onScheduleChange, onPublished,
+  postId, ideaId, text, images, attachment, followUps, scheduledFor, note, repost = false, onBackToEdit, onScheduleChange, onPublished,
 }: {
+  /** HPD-209: after Post again, the buttons read Repost now and Reschedule (same actions). */
+  repost?: boolean
   postId: string
   ideaId: string
   text: string
@@ -152,7 +154,7 @@ export function ApprovedConfirmation({
                 onChange={(e) => { setWhen(e.target.value); setError(null) }}
                 className="h-12 w-full flex-1 rounded-[var(--radius-sm)] border-2 border-[var(--color-primary)] bg-white px-3 text-base font-medium text-[var(--color-text-primary)]" />
               <button type="button" className={`${outlineBtn} h-12 border-2 px-6 text-base`} onClick={schedule} disabled={busy !== null}>
-                {busy === 'schedule' ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> Scheduling...</> : <><CalendarClock size={18} aria-hidden="true" /> Schedule</>}
+                {busy === 'schedule' ? <><Loader2 size={18} className="animate-spin" aria-hidden="true" /> Scheduling...</> : <><CalendarClock size={18} aria-hidden="true" /> {repost ? 'Reschedule' : 'Schedule'}</>}
               </button>
             </div>
             <p className="mt-1.5 text-xs text-[var(--color-text-secondary)]">In your time zone ({timeZoneName()}). Hiba posts it then, even if you are offline.</p>
@@ -240,7 +242,7 @@ export function ApprovedConfirmation({
           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:justify-start">
             <button type="button" className={`${primaryBtn} h-12 px-6 text-base`} onClick={publish} disabled={busy !== null}>
               {busy === 'publish' ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Send size={18} aria-hidden="true" />}
-              {busy === 'publish' ? 'Posting...' : 'Publish now'}
+              {busy === 'publish' ? 'Posting...' : repost ? 'Repost now' : 'Publish now'}
             </button>
             <button type="button" className={`${outlineBtn} h-12 px-6 text-base`} onClick={onBackToEdit} disabled={busy !== null}>
               <Pencil size={18} aria-hidden="true" /> Back to edit
