@@ -921,6 +921,18 @@ export function CapturePage() {
                     setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: 'published', external_url: url } : p)))
                     queryClient.invalidateQueries({ queryKey: ['home-posts'] })
                     queryClient.invalidateQueries({ queryKey: ['library'] })
+                    queryClient.invalidateQueries({ queryKey: ['calendar'] })
+                  }}
+                  onRepostBack={(message, failed) => {
+                    // Posting again did not go through: Approved again (on its final check), or Failed when
+                    // LinkedIn did not answer, so it is checked on LinkedIn before another try.
+                    setPosts((list) => list.map((p) => (p.id === active.id
+                      ? { ...p, status: failed ? 'failed' : 'approved', failure_reason: failed ? message : null, external_url: null, scheduled_for: null }
+                      : p)))
+                    if (!failed) setAutoNote({ postId: active.id, text: message })
+                    queryClient.invalidateQueries({ queryKey: ['home-posts'] })
+                    queryClient.invalidateQueries({ queryKey: ['library'] })
+                    queryClient.invalidateQueries({ queryKey: ['calendar'] })
                   }}
                 />
               )}

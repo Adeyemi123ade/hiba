@@ -508,6 +508,10 @@ export const spec = {
       body: { type: 'object', required: ['p_post_id'], properties: { p_post_id: uuid } }, example: { p_post_id: '00000000-0000-4000-8000-000000000003' }, result: { type: 'integer' },
     }),
     ...rpc({
+      name: 'prepare_repost', summary: 'Get a published post ready to post again', description: 'For "Post again" (HPD-209): moves my published LinkedIn post back to Approved, forgets its old LinkedIn link, and puts its approved comments back in line. The app then publishes it as usual. Refused while a comment of the post is being posted.',
+      body: { type: 'object', required: ['p_post_id'], properties: { p_post_id: uuid } }, example: { p_post_id: '00000000-0000-4000-8000-000000000003' }, result: { type: 'null' },
+    }),
+    ...rpc({
       name: 'delete_saved_idea', summary: 'Delete a saved idea', description: 'Deletes one of your saved ideas that has no posts. Returns true when deleted.',
       body: { type: 'object', required: ['p_idea'], properties: { p_idea: uuid } }, result: { type: 'boolean' },
     }),

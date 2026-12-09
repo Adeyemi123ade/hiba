@@ -131,6 +131,20 @@ export function publishToLinkedIn(postId: string) {
 }
 
 /**
+ * HPD-209 (owner, 9 Dec 2026): "Post again" after the person deleted the post on LinkedIn.
+ * Puts the published post back to Approved, without its old LinkedIn link, and its approved comments
+ * back in line. The caller then publishes it as usual. Throws a plain message when it cannot.
+ */
+export async function prepareRepost(postId: string): Promise<void> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error(LINKEDIN_ERROR_TEXT.offline)
+  const { error } = await supabase.rpc('prepare_repost', { p_post_id: postId })
+  if (!error) return
+  if (/comment right now/i.test(error.message)) throw new Error('Hiba is posting a comment under this post right now. Try again in a minute.')
+  if (/jwt/i.test(error.message)) throw new Error(LINKEDIN_ERROR_TEXT.session_expired)
+  throw new Error('This post could not be posted again. Refresh the page and try again.')
+}
+
+/**
  * Checks the LinkedIn function on the server is up to date (it can send images and post comments).
  * An older copy answers "bad request" to this check: then the app must not post, because the old
  * copy would publish the text without the image and could not post comments.

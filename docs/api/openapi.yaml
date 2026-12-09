@@ -2818,6 +2818,60 @@ paths:
             "application/json":
               schema:
                 $ref: "#/components/schemas/PostgrestError"
+  "/rest/v1/rpc/prepare_repost":
+    post:
+      tags:
+        - "Database functions (RPC)"
+      operationId: "rpc_prepare_repost"
+      summary: "Get a published post ready to post again"
+      description: "For \"Post again\" (HPD-209): moves my published LinkedIn post back to Approved, forgets its old LinkedIn link, and puts its approved comments back in line. The app then publishes it as usual. Refused while a comment of the post is being posted."
+      security:
+        - apikey: []
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "p_post_id"
+              properties:
+                p_post_id:
+                  type: "string"
+                  format: "uuid"
+            example:
+              p_post_id: "00000000-0000-4000-8000-000000000003"
+      responses:
+        200:
+          description: "Result"
+          content:
+            "application/json":
+              schema:
+                type: "null"
+        204:
+          description: "Done (no result)"
+        400:
+          description: "Refused by the database (PostgREST error). Row Level Security hides other people's rows; rules (triggers) refuse invalid changes."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PostgrestError"
+        401:
+          description: "Missing or expired login (JWT), or wrong apikey."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PostgrestError"
+              example:
+                code: "PGRST301"
+                message: "JWT expired"
+        403:
+          description: "Refused by the database (PostgREST error). Row Level Security hides other people's rows; rules (triggers) refuse invalid changes."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PostgrestError"
   "/rest/v1/rpc/delete_saved_idea":
     post:
       tags:
