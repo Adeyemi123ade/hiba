@@ -146,6 +146,8 @@ export function whenAvailable(nextAt: string | null | undefined): string {
 /** "You have used all of today's new drafts. You can do more at 14:05. Everything you have is saved." */
 export function limitMessage(limit: ContentError['limit']): string {
   const what = limit?.action ? LIMIT_WHAT[limit.action] : 'requests for this'
+  // Comment sets free up after 30 minutes (owner, 10 Dec 2026), so they never say "today".
+  if (limit?.action === 'comments') return `You have used all your ${what} for now. You can do more ${whenAvailable(limit.nextAt)}. Everything you have is saved.`
   return `You have used all of today's ${what}. You can do more ${whenAvailable(limit?.nextAt)}. Everything you have is saved.`
 }
 

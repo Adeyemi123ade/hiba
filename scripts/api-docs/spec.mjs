@@ -500,12 +500,20 @@ export const spec = {
       result: { type: 'array', items: ref('PostSearchRow') },
     }),
     ...rpc({
-      name: 'my_allowances', summary: 'What is left today', description: 'Used, allowed per day and when the next one is available, per operation (draft, rewrite, angles, comments, comment_rewrite, voice).',
+      name: 'my_allowances', summary: 'What is left today', description: 'Used, allowed per window and when the next one is available, per operation (draft, rewrite, angles, comments, comment_rewrite, voice). Each window is 24 hours, except comments: 6 per 30 minutes (migration 0030).',
       result: { type: 'array', items: { type: 'object', properties: { operation: { type: 'string' }, used: { type: 'integer' }, per_day: { type: 'integer' }, next_at: nullable(time) } } },
     }),
     ...rpc({
       name: 'queue_post_comments', summary: 'Schedule approved comments after publishing', description: 'Puts the approved, included comments of a published post in the queue, each after its gap. Returns how many were queued.',
       body: { type: 'object', required: ['p_post_id'], properties: { p_post_id: uuid } }, example: { p_post_id: '00000000-0000-4000-8000-000000000003' }, result: { type: 'integer' },
+    }),
+    ...rpc({
+      name: 'prepare_repost', summary: 'Get a published post ready to post again', description: 'For "Post again" (HPD-209): moves my published LinkedIn post back to Approved, forgets its old LinkedIn link, and puts its approved comments back in line. The app then publishes it as usual. Refused while a comment of the post is being posted.',
+      body: { type: 'object', required: ['p_post_id'], properties: { p_post_id: uuid } }, example: { p_post_id: '00000000-0000-4000-8000-000000000003' }, result: { type: 'null' },
+    }),
+    ...rpc({
+      name: 'undo_repost', summary: 'Take back "Post again"', description: 'Before the post is posted again: puts it back to Posted with its old LinkedIn link and its posted comments. Returns that link. Refused when there is nothing to take back, or while Hiba is posting it.',
+      body: { type: 'object', required: ['p_post_id'], properties: { p_post_id: uuid } }, example: { p_post_id: '00000000-0000-4000-8000-000000000003' }, result: nullable({ type: 'string' }),
     }),
     ...rpc({
       name: 'delete_saved_idea', summary: 'Delete a saved idea', description: 'Deletes one of your saved ideas that has no posts. Returns true when deleted.',

@@ -37,6 +37,19 @@ async function start(page: Page): Promise<{ fake: Fake; db: Tables }> {
       my_allowances: () => [],
       search_posts: () => db.posts.filter((p) => p.status !== 'archived'),
       // Like the database: approved comments of a live post get a time to go out.
+      // Like the database (migration 0029): back to Approved without the old link; comments back in line.
+      prepare_repost: (_r, body) => {
+        const post = db.posts.find((p) => p.id === (body as Row).p_post_id)
+        if (post) Object.assign(post, { status: 'approved', repost_backup: { external_url: post.external_url }, external_url: null, published_at: null })
+        db.post_comments.filter((c) => c.post_id === post?.id && c.included).forEach((c) => Object.assign(c, { status: 'approved', due_at: null }))
+        return null
+      },
+      undo_repost: (_r, body) => {
+        const post = db.posts.find((p) => p.id === (body as Row).p_post_id)
+        const url = (post?.repost_backup as Row | undefined)?.external_url ?? null
+        if (post) Object.assign(post, { status: 'published', external_url: url, repost_backup: null })
+        return url
+      },
       queue_post_comments: (_r, body) => {
         const postId = (body as Row).p_post_id
         db.post_comments.filter((c) => c.post_id === postId && c.status === 'approved' && c.included)
@@ -80,17 +93,19 @@ function draftingStandIn(db: Tables, body: Row): unknown {
   return {}
 }
 
+let shares = 0
 /** What the LinkedIn function returns. Nothing is posted anywhere. */
 function linkedinStandIn(db: Tables, body: Row): unknown {
   if (body.action === 'info') return { version: 9, features: ['images', 'comments', 'multi-image', 'media'] }
   if (body.action === 'status') return { connected: true, name: 'Jo Tester', expiresAt: db.linkedin_connections[0]?.expires_at }
   if (body.action === 'publish') {
     const post = db.posts.find((p) => p.id === body.postId)
-    if (post) Object.assign(post, { status: 'published', published_at: new Date().toISOString(), external_url: 'https://www.linkedin.com/feed/update/urn:li:share:1' })
+    const url = `https://www.linkedin.com/feed/update/urn:li:share:${++shares}`
+    if (post) Object.assign(post, { status: 'published', published_at: new Date().toISOString(), external_url: url })
     // Like the real function: approved comments of the now-live post are queued to go out one by one.
     db.post_comments.filter((c) => c.post_id === body.postId && c.status === 'approved' && c.included)
       .forEach((c, i) => { c.due_at = new Date(Date.now() + (i + 1) * 30_000).toISOString() })
-    return { published: true, url: 'https://www.linkedin.com/feed/update/urn:li:share:1' }
+    return { published: true, url }
   }
   return {}
 }
@@ -145,4 +160,43 @@ test('sign in, onboarding, capture, draft, approve, final check, publish, sign o
   await expect(page).toHaveURL(/\/dashboard\/home/)
   await page.goto('/dashboard/library')
   await expect(page.getByText('Last week I cancelled two standing meetings.').first()).toBeVisible()
+})
+
+test('Post again (HPD-209): a published post goes out again after one confirm, with the new link', async ({ page }) => {
+  const { db, fake } = await start(page)
+  db.profiles[0].onboarding_completed = true
+  const ideaId = newId()
+  db.ideas.push({ id: ideaId, user_id: ME.id, body: 'An idea', source: 'typed', saved_at: null, created_at: new Date().toISOString() })
+  const postId = newId()
+  db.posts.push({ id: postId, user_id: ME.id, idea_id: ideaId, platform: 'linkedin', status: 'published', title: null, body: DRAFT,
+    images: [], attachment: null, scheduled_for: null, published_at: new Date().toISOString(),
+    external_url: 'https://www.linkedin.com/feed/update/urn:li:share:old', created_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+
+  await signIn(page, ME.email, PASSWORD)
+  await page.goto(`/dashboard/capture?idea=${ideaId}`)
+  await expect(page.getByText('Posted on LinkedIn.')).toBeVisible({ timeout: 15_000 })
+
+  // One confirm first; Cancel posts nothing.
+  await page.getByRole('button', { name: 'Post again' }).click()
+  await expect(page.getByText('Are you sure?')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  expect(fake.calls.filter((c) => c.name === 'prepare_repost')).toHaveLength(0)
+
+  // Yes opens the usual final posting screen, with Repost now and Reschedule.
+  const oldUrl = db.posts[0].external_url
+  await page.getByRole('button', { name: 'Post again' }).click()
+  await page.getByRole('button', { name: 'Yes' }).click()
+  await expect(page.getByRole('button', { name: 'Reschedule' })).toBeVisible()
+  // Take it back: Posted again with the old link.
+  await page.getByRole('button', { name: 'Take it back' }).click()
+  await expect(page.getByRole('link', { name: 'View on LinkedIn' })).toHaveAttribute('href', oldUrl as string)
+  expect(db.posts[0].status).toBe('published')
+
+  await page.getByRole('button', { name: 'Post again' }).click()
+  await page.getByRole('button', { name: 'Yes' }).click()
+  await page.getByRole('button', { name: 'Repost now' }).click()
+  await expect.poll(() => db.posts[0].external_url).toMatch(/urn:li:share:\d+$/)
+  expect(db.posts[0].status).toBe('published')
+  expect(fake.calls.filter((c) => c.name === 'prepare_repost')).toHaveLength(2)
+  await expect(page.getByRole('link', { name: 'View on LinkedIn' })).toHaveAttribute('href', db.posts[0].external_url as string)
 })

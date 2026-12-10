@@ -73,6 +73,20 @@ test('record, pause, resume and stop: the words land in the box and the actions 
   await expect(page.locator('#idea')).toHaveValue('Cancelling standing meetings made us faster. Really. More words.')
 })
 
+test('the X at the left of the wave cancels the recording: nothing is written down or kept', async ({ page }) => {
+  const { fake } = await start(page, ['This should never appear.'])
+  await page.goto('/dashboard/capture')
+  await page.getByRole('button', { name: 'Talk instead of typing' }).click()
+  await expect(page.getByText(/^Recording \d:\d\d$/)).toBeVisible()
+  await page.waitForTimeout(1300)
+  await page.getByRole('button', { name: 'Cancel recording' }).click()
+  await expect(page.getByText(/^Recording \d:\d\d$/)).toHaveCount(0)
+  await page.waitForTimeout(500)
+  expect(transcribeCalls(fake)).toBe(0)
+  await expect(page.locator('#idea')).toHaveValue('')
+  await expect(page.getByText('Retry transcription')).toHaveCount(0)
+})
+
 test('recording stops by itself at 5 minutes and keeps what was said', async ({ page }) => {
   await page.clock.install()
   const { fake } = await start(page, ['Everything I said in five minutes.'])

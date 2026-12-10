@@ -2,10 +2,10 @@ import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useLinkedInConnection } from '@/features/linkedin/use-linkedin-connection'
 import { useLinkedInNotice } from '@/features/linkedin/use-linkedin-notice'
-import { CalendarClock, ExternalLink, Loader2, Send } from 'lucide-react'
+import { CalendarClock, ExternalLink, Loader2, RotateCcw, Send } from 'lucide-react'
 import { Card } from '@/components/ui/card'
 import {
-  LINKEDIN_ERROR_TEXT, LinkedInError, disconnectLinkedIn, isExpired, linkedInFunctionIsCurrent, publishToLinkedIn,
+  LINKEDIN_ERROR_TEXT, LinkedInError, disconnectLinkedIn, isExpired, linkedInFunctionIsCurrent, prepareRepost, publishToLinkedIn,
   type LinkedInErrorCode,
 } from '@/features/linkedin/linkedin-service'
 import { imagePreviewUrl, type PostImageItem } from '@/features/content/api/image-service'
@@ -133,6 +133,53 @@ export function LinkedInConnectionCard() {
   )
 }
 
+/**
+ * HPD-209 (owner, 9 Dec 2026): post a published post again, for when it was deleted on LinkedIn.
+ * "Are you sure?" Yes / Cancel. Yes puts the post back to Approved (the old link is dropped) and opens
+ * the usual final posting screen, with Repost now and Reschedule.
+ */
+function PostAgain({ postId, onReady }: {
+  postId: string
+  onReady: () => void
+}) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function yes() {
+    setBusy(true)
+    setError(null)
+    try {
+      await prepareRepost(postId)
+      onReady()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : LINKEDIN_ERROR_TEXT.unknown)
+      setBusy(false)
+    }
+  }
+
+  if (!asking) {
+    return (
+      <button type="button" className={outlineBtn} onClick={() => setAsking(true)}>
+        <RotateCcw size={16} aria-hidden="true" /> Post again
+      </button>
+    )
+  }
+  return (
+    <div className="w-full rounded-[var(--radius-sm)] bg-amber-50 p-3 text-sm text-amber-900">
+      <p>Are you sure?</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        <button type="button" className={primaryBtn} onClick={yes} disabled={busy}>
+          {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+          Yes
+        </button>
+        <button type="button" className={outlineBtn} onClick={() => { setAsking(false); setError(null) }} disabled={busy}>Cancel</button>
+      </div>
+      {error && <p role="alert" className="mt-2 text-[var(--color-error)]">{error}</p>}
+    </div>
+  )
+}
+
 /** HPD-71 (post now): publish an approved LinkedIn draft, after a clear confirmation. */
 /** What the preview shows before anything is posted (owner's master prompt, section 13). */
 interface Preview {
@@ -144,7 +191,7 @@ interface Preview {
   commentsFailed: boolean
 }
 
-export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished, onPublished, text, images, attachment = null, followUps, scheduledFor, onScheduleChange }: {
+export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished, onPublished, text, images, attachment = null, followUps, scheduledFor, onScheduleChange, onRepostReady }: {
   postId: string
   ideaId: string
   publishedUrl: string | null
@@ -161,6 +208,8 @@ export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished
   scheduledFor: string | null
   /** After scheduling, moving or cancelling: the new time, or null when back to Approved. */
   onScheduleChange: (scheduledFor: string | null) => void
+  /** HPD-209: shows Post again on a published post. Called after Yes, when the post is back to Approved. */
+  onRepostReady?: () => void
 }) {
   const connection = useLinkedInConnection()
   const { busy: connecting, error: connectError, connect } = useConnectAction(`/dashboard/capture?idea=${ideaId}`)
@@ -186,6 +235,7 @@ export function LinkedInPublishPanel({ postId, ideaId, publishedUrl, isPublished
             <ExternalLink size={16} aria-hidden="true" /> View on LinkedIn
           </a>
         )}
+        {onRepostReady && <PostAgain postId={postId} onReady={onRepostReady} />}
         {warning && <span className="text-xs text-amber-800">It is live on LinkedIn, but Hiba could not update its status. Refresh to see it.</span>}
         {imageMissing && (
           <span role="alert" className="text-xs text-red-700">

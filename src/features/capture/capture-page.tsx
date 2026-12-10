@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArchiveRestore, Bookmark, Check, Copy, Eye, Loader2, Mic, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useSession } from '@/features/auth/use-session'
@@ -29,7 +29,7 @@ import { LeftToday } from '@/features/content/left-today'
 import { ALLOWANCES_KEY, useDraftPlatforms } from '@/features/content/use-allowances'
 import { useProfile } from '@/features/onboarding/use-profile'
 import { readPrefs } from '@/features/onboarding/steps'
-import { fetchLinkedInConnection, isExpired } from '@/features/linkedin/linkedin-service'
+import { canTakeBack, fetchLinkedInConnection, isExpired } from '@/features/linkedin/linkedin-service'
 import { fetchCalendarPosts, formatWhen, schedulePost } from '@/features/content/api/schedule-service'
 import { AUTO_PUBLISH, nextPostingSlot } from '@/features/content/auto-schedule'
 import { DeletePostDialog } from '@/features/library/delete-post-dialog'
@@ -121,6 +121,8 @@ export function CapturePage() {
   const [approving, setApproving] = useState(false)
   // Publish automatically (HPD-163): what happened after Approve, for the post it applies to.
   const [autoNote, setAutoNote] = useState<{ postId: string; text: string } | null>(null)
+  /** HPD-209: posts being posted again, whose final check reads Repost now and Reschedule. */
+  const [reposting, setReposting] = useState<string[]>([])
   // HPD-177: approved LinkedIn posts open on the final check; these were reopened with Back to edit.
   const [editingApproved, setEditingApproved] = useState<string[]>([])
   // HPD-57: archive, restore and permanent delete of the open post.
@@ -403,6 +405,13 @@ export function CapturePage() {
 
   const active = posts.find((p) => p.platform === tab)
   activeRef.current = active
+  // Take it back after Post again: also known after a refresh, from the saved old link.
+  const takeBackable = useQuery({
+    queryKey: ['take-back', active?.id],
+    queryFn: () => canTakeBack(active!.id),
+    enabled: Boolean(active && active.platform === 'linkedin' && (active.status === 'approved' || active.status === 'scheduled')),
+    retry: false,
+  })
 
   function editActive(change: Partial<Pick<Post, 'title' | 'body'>>) {
     if (!active) return
@@ -725,6 +734,16 @@ export function CapturePage() {
               followUps={followUps}
               scheduledFor={active.status === 'scheduled' ? active.scheduled_for ?? null : null}
               note={autoNote?.postId === active.id ? autoNote.text : null}
+              repost={reposting.includes(active.id) || takeBackable.data === true}
+              onTakenBack={(url) => {
+                // Take it back: Posted again with the old link, as before Post again.
+                setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: 'published', external_url: url, scheduled_for: null } : p)))
+                setReposting((ids) => ids.filter((id) => id !== active.id))
+                queryClient.invalidateQueries({ queryKey: ['take-back', active.id] })
+                queryClient.invalidateQueries({ queryKey: ['home-posts'] })
+                queryClient.invalidateQueries({ queryKey: ['library'] })
+                queryClient.invalidateQueries({ queryKey: ['calendar'] })
+              }}
               onBackToEdit={() => setEditingApproved((ids) => [...ids, active.id])}
               onScheduleChange={(at) => {
                 setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: at ? 'scheduled' : 'approved', scheduled_for: at } : p)))
@@ -921,6 +940,17 @@ export function CapturePage() {
                     setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: 'published', external_url: url } : p)))
                     queryClient.invalidateQueries({ queryKey: ['home-posts'] })
                     queryClient.invalidateQueries({ queryKey: ['library'] })
+                    queryClient.invalidateQueries({ queryKey: ['calendar'] })
+                  }}
+                  onRepostReady={() => {
+                    // Yes on "Are you sure?": back to Approved, so the final posting screen opens with Repost now and Reschedule.
+                    setPosts((list) => list.map((p) => (p.id === active.id
+                      ? { ...p, status: 'approved', external_url: null, scheduled_for: null }
+                      : p)))
+                    setReposting((ids) => [...ids, active.id])
+                    queryClient.invalidateQueries({ queryKey: ['home-posts'] })
+                    queryClient.invalidateQueries({ queryKey: ['library'] })
+                    queryClient.invalidateQueries({ queryKey: ['calendar'] })
                   }}
                 />
               )}
