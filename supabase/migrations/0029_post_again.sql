@@ -4,6 +4,10 @@
 -- attachment go out as a new LinkedIn post. Its approved comments go back to Approved too, so they are
 -- posted again under the new post.
 -- Only this function may move published -> approved: it sets hiba.reposting for its own transaction.
+-- Take it back (owner, 10 Dec 2026): until it is posted again, undo_repost() puts it back to Posted with
+-- its old LinkedIn link and its posted comments. The old details are kept in posts.repost_backup.
+
+alter table public.posts add column if not exists repost_backup jsonb;
 
 create or replace function public.posts_check_status_change() returns trigger
 language plpgsql set search_path = '' as $$
@@ -45,6 +49,10 @@ begin
   if new.status = 'published' and new.published_at is null then
     new.published_at := now();
   end if;
+  -- Posted again: nothing left to take back.
+  if new.status = 'published' and coalesce(current_setting('hiba.undoing_repost', true), '') <> 'on' then
+    new.repost_backup := null;
+  end if;
   if new.status not in ('failed', 'archived') then
     new.failure_reason := null;
   end if;
@@ -55,6 +63,7 @@ create or replace function public.post_comments_check_status() returns trigger
 language plpgsql set search_path = '' as $$
 declare
   reposting boolean := coalesce(current_setting('hiba.reposting', true), '') = 'on';
+  undoing boolean := coalesce(current_setting('hiba.undoing_repost', true), '') = 'on';
 begin
   if new.status <> old.status and not (
        (old.status = 'draft' and new.status = 'approved')
@@ -62,6 +71,7 @@ begin
     or (old.status = 'publishing' and new.status in ('published', 'failed', 'approved'))
     or (old.status = 'failed' and new.status in ('approved', 'draft'))
     or (reposting and old.status = 'published' and new.status = 'approved')
+    or (undoing and new.status = 'published')
   ) then
     raise exception 'A comment cannot move from % to %', old.status, new.status using errcode = 'check_violation';
   end if;
@@ -71,7 +81,10 @@ begin
   if old.status = 'approved' and new.status = 'approved' and new.body <> old.body then
     new.status := 'draft';
   end if;
-  if new.status = 'published' and old.status <> 'published' then
+  if undoing then
+    -- Take it back: the comment's old LinkedIn details are restored as given.
+    null;
+  elsif new.status = 'published' and old.status <> 'published' then
     new.published_at := now();
     new.failure_reason := null;
   elsif reposting then
@@ -108,7 +121,11 @@ begin
   perform set_config('hiba.reposting', 'on', true);
   perform set_config('hiba.queueing_comments', 'on', true); -- lets due_at be cleared below
   update public.posts
-     set status = 'approved', external_id = null, external_url = null, published_at = null, scheduled_for = null
+     set status = 'approved', external_id = null, external_url = null, published_at = null, scheduled_for = null,
+         repost_backup = jsonb_build_object(
+           'external_id', external_id, 'external_url', external_url, 'published_at', published_at,
+           'comments', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'external_id', c.external_id, 'published_at', c.published_at))
+                                   from public.post_comments c where c.post_id = p_post_id and c.status = 'published'), '[]'::jsonb))
    where id = p_post_id;
   update public.post_comments
      set status = 'approved', due_at = null
@@ -119,3 +136,46 @@ end $$;
 
 revoke all on function public.prepare_repost(uuid) from public, anon;
 grant execute on function public.prepare_repost(uuid) to authenticated;
+
+-- Take it back: the post is Posted again with its old LinkedIn link, as if Post again was never pressed.
+create or replace function public.undo_repost(p_post_id uuid)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  p record;
+  c jsonb;
+begin
+  select id, user_id, status, publish_lock, repost_backup into p from public.posts where id = p_post_id for update;
+  if p.id is null or p.user_id is distinct from (select auth.uid()) then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if p.repost_backup is null or p.status not in ('approved', 'scheduled') then
+    raise exception 'There is nothing to take back' using errcode = 'check_violation';
+  end if;
+  if p.publish_lock is not null then
+    raise exception 'Hiba is posting this right now' using errcode = 'check_violation';
+  end if;
+
+  perform set_config('hiba.undoing_repost', 'on', true);
+  perform set_config('hiba.queueing_comments', 'on', true);
+  update public.posts
+     set status = 'published', scheduled_for = null,
+         external_id = p.repost_backup->>'external_id',
+         external_url = p.repost_backup->>'external_url',
+         published_at = coalesce((p.repost_backup->>'published_at')::timestamptz, now()),
+         repost_backup = null
+   where id = p_post_id;
+  for c in select * from jsonb_array_elements(coalesce(p.repost_backup->'comments', '[]'::jsonb)) loop
+    update public.post_comments
+       set status = 'published', due_at = null,
+           external_id = c->>'external_id',
+           published_at = coalesce((c->>'published_at')::timestamptz, now())
+     where id = (c->>'id')::uuid and post_id = p_post_id;
+  end loop;
+  perform set_config('hiba.undoing_repost', '', true);
+  perform set_config('hiba.queueing_comments', '', true);
+  return p.repost_backup->>'external_url'; -- the old link, for View on LinkedIn
+end $$;
+
+revoke all on function public.undo_repost(uuid) from public, anon;
+grant execute on function public.undo_repost(uuid) to authenticated;

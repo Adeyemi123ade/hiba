@@ -2708,7 +2708,7 @@ paths:
         - "Database functions (RPC)"
       operationId: "rpc_my_allowances"
       summary: "What is left today"
-      description: "Used, allowed per day and when the next one is available, per operation (draft, rewrite, angles, comments, comment_rewrite, voice)."
+      description: "Used, allowed per window and when the next one is available, per operation (draft, rewrite, angles, comments, comment_rewrite, voice). Each window is 24 hours, except comments: 6 per 30 minutes (migration 0030)."
       security:
         - apikey: []
           bearerAuth: []
@@ -2849,6 +2849,62 @@ paths:
             "application/json":
               schema:
                 type: "null"
+        204:
+          description: "Done (no result)"
+        400:
+          description: "Refused by the database (PostgREST error). Row Level Security hides other people's rows; rules (triggers) refuse invalid changes."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PostgrestError"
+        401:
+          description: "Missing or expired login (JWT), or wrong apikey."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PostgrestError"
+              example:
+                code: "PGRST301"
+                message: "JWT expired"
+        403:
+          description: "Refused by the database (PostgREST error). Row Level Security hides other people's rows; rules (triggers) refuse invalid changes."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PostgrestError"
+  "/rest/v1/rpc/undo_repost":
+    post:
+      tags:
+        - "Database functions (RPC)"
+      operationId: "rpc_undo_repost"
+      summary: "Take back \"Post again\""
+      description: "Before the post is posted again: puts it back to Posted with its old LinkedIn link and its posted comments. Returns that link. Refused when there is nothing to take back, or while Hiba is posting it."
+      security:
+        - apikey: []
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "p_post_id"
+              properties:
+                p_post_id:
+                  type: "string"
+                  format: "uuid"
+            example:
+              p_post_id: "00000000-0000-4000-8000-000000000003"
+      responses:
+        200:
+          description: "Result"
+          content:
+            "application/json":
+              schema:
+                type:
+                  - "string"
+                  - "null"
         204:
           description: "Done (no result)"
         400:

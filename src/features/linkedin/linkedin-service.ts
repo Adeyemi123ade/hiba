@@ -145,6 +145,26 @@ export async function prepareRepost(postId: string): Promise<void> {
 }
 
 /**
+ * Take it back (owner, 10 Dec 2026): after Post again, before it is posted, the post goes back to
+ * Posted with its old LinkedIn link. Returns that link.
+ */
+export async function undoRepost(postId: string): Promise<string | null> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error(LINKEDIN_ERROR_TEXT.offline)
+  const { data, error } = await supabase.rpc('undo_repost', { p_post_id: postId })
+  if (!error) return (data as string | null) ?? null
+  if (/posting this right now/i.test(error.message)) throw new Error('Hiba is posting this right now, so it cannot be taken back.')
+  if (/jwt/i.test(error.message)) throw new Error(LINKEDIN_ERROR_TEXT.session_expired)
+  throw new Error('This could not be taken back. Refresh the page and try again.')
+}
+
+/** Whether this post was put back by Post again and can still be taken back. False when unsure. */
+export async function canTakeBack(postId: string): Promise<boolean> {
+  const { data, error } = await supabase.from('posts').select('repost_backup').eq('id', postId).maybeSingle()
+  if (error) return false
+  return Boolean((data as { repost_backup?: unknown } | null)?.repost_backup)
+}
+
+/**
  * Checks the LinkedIn function on the server is up to date (it can send images and post comments).
  * An older copy answers "bad request" to this check: then the app must not post, because the old
  * copy would publish the text without the image and could not post comments.

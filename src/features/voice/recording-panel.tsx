@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { Loader2, Pause, Play, Square } from 'lucide-react'
+import { Loader2, Pause, Play, Square, X } from 'lucide-react'
 import { formatSeconds, type useSpeechInput } from '@/features/onboarding/use-speech-input'
 
 type Speech = ReturnType<typeof useSpeechInput>
@@ -66,7 +66,14 @@ export function RecordingPanel({ speech, slow = false }: { speech: Speech; slow?
         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${speech.paused ? 'bg-[var(--color-text-secondary)]' : 'animate-pulse bg-[var(--color-error)]'}`} aria-hidden="true" />
         {speech.paused ? 'Paused' : 'Recording'} {formatSeconds(speech.seconds)}
       </p>
-      <Waveform analyser={speech.analyser} paused={speech.paused} />
+      {/* Owner, 10 Dec 2026: an X at the left edge of the wave throws the recording away (pressed by mistake). */}
+      <div className="flex items-center gap-2">
+        <button type="button" onClick={speech.cancel} aria-label="Cancel recording"
+          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-light-green)]">
+          <X size={18} aria-hidden="true" />
+        </button>
+        <div className="min-w-0 flex-1"><Waveform analyser={speech.analyser} paused={speech.paused} /></div>
+      </div>
       {speech.live && (
         <p className="max-h-40 overflow-auto whitespace-pre-wrap text-sm italic text-[var(--color-text-secondary)]" aria-live="polite">
           {speech.live}

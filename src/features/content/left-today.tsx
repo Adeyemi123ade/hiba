@@ -21,7 +21,7 @@ export function LeftToday({ action, className = '' }: { action: LimitedAction; c
   const [, many] = WHAT[action]
   return (
     <p className={`text-xs text-amber-800 ${className}`}>
-      No {many} left today. You can do more {whenAvailable(a.next_at)}.
+      No {many} left {action === 'comments' ? 'for now' : 'today'}. You can do more {whenAvailable(a.next_at)}.
     </p>
   )
 }

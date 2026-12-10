@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Archive, ArchiveRestore, Bookmark, Check, Copy, Eye, Loader2, Mic, Plus, ShieldCheck, Trash2 } from 'lucide-react'
 import { clsx } from 'clsx'
 import { useSession } from '@/features/auth/use-session'
@@ -29,7 +29,7 @@ import { LeftToday } from '@/features/content/left-today'
 import { ALLOWANCES_KEY, useDraftPlatforms } from '@/features/content/use-allowances'
 import { useProfile } from '@/features/onboarding/use-profile'
 import { readPrefs } from '@/features/onboarding/steps'
-import { fetchLinkedInConnection, isExpired } from '@/features/linkedin/linkedin-service'
+import { canTakeBack, fetchLinkedInConnection, isExpired } from '@/features/linkedin/linkedin-service'
 import { fetchCalendarPosts, formatWhen, schedulePost } from '@/features/content/api/schedule-service'
 import { AUTO_PUBLISH, nextPostingSlot } from '@/features/content/auto-schedule'
 import { DeletePostDialog } from '@/features/library/delete-post-dialog'
@@ -405,6 +405,13 @@ export function CapturePage() {
 
   const active = posts.find((p) => p.platform === tab)
   activeRef.current = active
+  // Take it back after Post again: also known after a refresh, from the saved old link.
+  const takeBackable = useQuery({
+    queryKey: ['take-back', active?.id],
+    queryFn: () => canTakeBack(active!.id),
+    enabled: Boolean(active && active.platform === 'linkedin' && (active.status === 'approved' || active.status === 'scheduled')),
+    retry: false,
+  })
 
   function editActive(change: Partial<Pick<Post, 'title' | 'body'>>) {
     if (!active) return
@@ -727,7 +734,16 @@ export function CapturePage() {
               followUps={followUps}
               scheduledFor={active.status === 'scheduled' ? active.scheduled_for ?? null : null}
               note={autoNote?.postId === active.id ? autoNote.text : null}
-              repost={reposting.includes(active.id)}
+              repost={reposting.includes(active.id) || takeBackable.data === true}
+              onTakenBack={(url) => {
+                // Take it back: Posted again with the old link, as before Post again.
+                setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: 'published', external_url: url, scheduled_for: null } : p)))
+                setReposting((ids) => ids.filter((id) => id !== active.id))
+                queryClient.invalidateQueries({ queryKey: ['take-back', active.id] })
+                queryClient.invalidateQueries({ queryKey: ['home-posts'] })
+                queryClient.invalidateQueries({ queryKey: ['library'] })
+                queryClient.invalidateQueries({ queryKey: ['calendar'] })
+              }}
               onBackToEdit={() => setEditingApproved((ids) => [...ids, active.id])}
               onScheduleChange={(at) => {
                 setPosts((list) => list.map((p) => (p.id === active.id ? { ...p, status: at ? 'scheduled' : 'approved', scheduled_for: at } : p)))

@@ -40,9 +40,15 @@ async function start(page: Page): Promise<{ fake: Fake; db: Tables }> {
       // Like the database (migration 0029): back to Approved without the old link; comments back in line.
       prepare_repost: (_r, body) => {
         const post = db.posts.find((p) => p.id === (body as Row).p_post_id)
-        if (post) Object.assign(post, { status: 'approved', external_url: null, published_at: null })
+        if (post) Object.assign(post, { status: 'approved', repost_backup: { external_url: post.external_url }, external_url: null, published_at: null })
         db.post_comments.filter((c) => c.post_id === post?.id && c.included).forEach((c) => Object.assign(c, { status: 'approved', due_at: null }))
         return null
+      },
+      undo_repost: (_r, body) => {
+        const post = db.posts.find((p) => p.id === (body as Row).p_post_id)
+        const url = (post?.repost_backup as Row | undefined)?.external_url ?? null
+        if (post) Object.assign(post, { status: 'published', external_url: url, repost_backup: null })
+        return url
       },
       queue_post_comments: (_r, body) => {
         const postId = (body as Row).p_post_id
@@ -177,12 +183,20 @@ test('Post again (HPD-209): a published post goes out again after one confirm, w
   expect(fake.calls.filter((c) => c.name === 'prepare_repost')).toHaveLength(0)
 
   // Yes opens the usual final posting screen, with Repost now and Reschedule.
+  const oldUrl = db.posts[0].external_url
   await page.getByRole('button', { name: 'Post again' }).click()
   await page.getByRole('button', { name: 'Yes' }).click()
   await expect(page.getByRole('button', { name: 'Reschedule' })).toBeVisible()
+  // Take it back: Posted again with the old link.
+  await page.getByRole('button', { name: 'Take it back' }).click()
+  await expect(page.getByRole('link', { name: 'View on LinkedIn' })).toHaveAttribute('href', oldUrl as string)
+  expect(db.posts[0].status).toBe('published')
+
+  await page.getByRole('button', { name: 'Post again' }).click()
+  await page.getByRole('button', { name: 'Yes' }).click()
   await page.getByRole('button', { name: 'Repost now' }).click()
   await expect.poll(() => db.posts[0].external_url).toMatch(/urn:li:share:\d+$/)
   expect(db.posts[0].status).toBe('published')
-  expect(fake.calls.filter((c) => c.name === 'prepare_repost')).toHaveLength(1)
+  expect(fake.calls.filter((c) => c.name === 'prepare_repost')).toHaveLength(2)
   await expect(page.getByRole('link', { name: 'View on LinkedIn' })).toHaveAttribute('href', db.posts[0].external_url as string)
 })

@@ -51,6 +51,36 @@ describe('post again (HPD-209)', () => {
     expect((await asMe(`update public.posts set status = 'approved' where id = $1`, [post])).error).toMatch(/cannot move/)
   })
 
+  it('Take it back: Posted again with the old link and the posted comment, as before', async () => {
+    const { post, comment } = await publishedPost(me)
+    await asMe('select public.prepare_repost($1)', [post])
+    expect((await asMe('select public.undo_repost($1)', [post])).error).toBeUndefined()
+    const p = (await db.query<Record<string, unknown>>('select status, external_id, external_url, repost_backup from public.posts where id = $1', [post])).rows[0]
+    expect(p).toMatchObject({ status: 'published', external_id: 'urn:li:share:1',
+      external_url: 'https://www.linkedin.com/feed/update/urn:li:share:1/', repost_backup: null })
+    const c = (await db.query<Record<string, unknown>>('select status, external_id from public.post_comments where id = $1', [comment])).rows[0]
+    expect(c).toMatchObject({ status: 'published', external_id: 'urn:li:comment:1' })
+    // Nothing left to take back.
+    expect((await asMe('select public.undo_repost($1)', [post])).error).toMatch(/nothing to take back/)
+  })
+
+  it('Take it back also works when the repost was rescheduled, and not for someone else', async () => {
+    const { post } = await publishedPost(me)
+    await asMe('select public.prepare_repost($1)', [post])
+    await asMe(`update public.posts set status = 'scheduled', scheduled_for = now() + interval '1 day' where id = $1`, [post])
+    expect((await runAs(db, 'authenticated', other, 'select public.undo_repost($1)', [post])).error).toMatch(/not allowed/)
+    expect((await asMe('select public.undo_repost($1)', [post])).error).toBeUndefined()
+    const p = (await db.query<Record<string, unknown>>('select status, scheduled_for from public.posts where id = $1', [post])).rows[0]
+    expect(p).toMatchObject({ status: 'published', scheduled_for: null })
+  })
+
+  it('once posted again, there is nothing to take back', async () => {
+    const { post } = await publishedPost(me)
+    await asMe('select public.prepare_repost($1)', [post])
+    await db.query(`update public.posts set status = 'published', external_id = 'urn:li:share:2' where id = $1`, [post])
+    expect((await db.query<{ repost_backup: unknown }>('select repost_backup from public.posts where id = $1', [post])).rows[0].repost_backup).toBeNull()
+  })
+
   it('refuses a post that is not published', async () => {
     const { post } = await publishedPost(me)
     await asMe('select public.prepare_repost($1)', [post])

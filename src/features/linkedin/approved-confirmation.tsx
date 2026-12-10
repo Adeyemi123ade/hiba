@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarClock, Loader2, Pencil, Send } from 'lucide-react'
+import { CalendarClock, Loader2, Pencil, Send, Undo2 } from 'lucide-react'
 import { useLinkedInConnection } from '@/features/linkedin/use-linkedin-connection'
 import {
-  LINKEDIN_ERROR_TEXT, LinkedInError, isExpired, linkedInFunctionIsCurrent, publishToLinkedIn, type LinkedInErrorCode,
+  LINKEDIN_ERROR_TEXT, LinkedInError, isExpired, linkedInFunctionIsCurrent, publishToLinkedIn, undoRepost, type LinkedInErrorCode,
 } from '@/features/linkedin/linkedin-service'
 import { CancelledNotice, ScheduledBox } from '@/features/linkedin/linkedin-components'
 import { useConnectAction } from '@/features/linkedin/use-connect-action'
@@ -30,10 +30,12 @@ const outlineBtn =
  * check) and Back to edit (the post stays Approved). Publishing and scheduling use the same calls as before.
  */
 export function ApprovedConfirmation({
-  postId, ideaId, text, images, attachment, followUps, scheduledFor, note, repost = false, onBackToEdit, onScheduleChange, onPublished,
+  postId, ideaId, text, images, attachment, followUps, scheduledFor, note, repost = false, onTakenBack, onBackToEdit, onScheduleChange, onPublished,
 }: {
   /** HPD-209: after Post again, the buttons read Repost now and Reschedule (same actions). */
   repost?: boolean
+  /** Take it back (owner, 10 Dec 2026): after Post again, back to Posted with the old link. */
+  onTakenBack?: (url: string | null) => void
   postId: string
   ideaId: string
   text: string
@@ -55,7 +57,7 @@ export function ApprovedConfirmation({
   const comments = useQuery({ queryKey: ['comments', postId], queryFn: () => fetchComments(postId), enabled: followUps, retry: 1 })
   const [imageUrls, setImageUrls] = useState<(string | null)[]>([])
   const [when, setWhen] = useState(() => toLocalInput(suggestedTime()))
-  const [busy, setBusy] = useState<'publish' | 'schedule' | null>(null)
+  const [busy, setBusy] = useState<'publish' | 'schedule' | 'takeback' | null>(null)
   const [slow, setSlow] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // A scheduling problem is shown under the schedule card (now at the top), others near the buttons.
@@ -74,6 +76,25 @@ export function ApprovedConfirmation({
   const c = connection.data
   const connected = Boolean(c) && !isExpired(c!)
   const name = c?.name?.trim() || 'You'
+
+  async function takeBack() {
+    setErrorAt('actions')
+    setBusy('takeback')
+    setError(null)
+    try {
+      onTakenBack?.(await undoRepost(postId))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : LINKEDIN_ERROR_TEXT.unknown)
+      setBusy(null)
+    }
+  }
+
+  const takeBackBtn = repost && onTakenBack && (
+    <button type="button" className={`${outlineBtn} h-12 px-6 text-base`} onClick={takeBack} disabled={busy !== null}>
+      {busy === 'takeback' ? <Loader2 size={18} className="animate-spin" aria-hidden="true" /> : <Undo2 size={18} aria-hidden="true" />}
+      Take it back
+    </button>
+  )
 
   async function publish() {
     setErrorAt('actions')
@@ -231,6 +252,7 @@ export function ApprovedConfirmation({
             {connecting ? 'Opening LinkedIn...' : c ? 'Reconnect LinkedIn' : 'Connect LinkedIn'}
           </button>
           <button type="button" className={outlineBtn} onClick={onBackToEdit}><Pencil size={16} aria-hidden="true" /> Back to edit</button>
+          {takeBackBtn}
           <p className="w-full text-xs text-[var(--color-text-secondary)]">
             {c ? 'Your LinkedIn connection expired. Reconnect, and you will come straight back here.' : 'Connect once, and you will come straight back to this post.'}
           </p>
@@ -247,6 +269,7 @@ export function ApprovedConfirmation({
             <button type="button" className={`${outlineBtn} h-12 px-6 text-base`} onClick={onBackToEdit} disabled={busy !== null}>
               <Pencil size={18} aria-hidden="true" /> Back to edit
             </button>
+            {takeBackBtn}
           </div>
         </>
       )}
