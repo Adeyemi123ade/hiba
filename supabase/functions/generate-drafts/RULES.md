@@ -1,7 +1,7 @@
 # How Hiba's content AI writes
 
 This is a plain-language description of everything the drafting AI is given and told.
-The source of truth is `index.ts` in this folder (`buildPrompt`, `styleProblems`, `BANNED_PHRASES`, `buildAnglePrompt`, `ANGLE_KINDS`, `WORD_LIMITS`).
+The source of truth is `index.ts` in this folder (`buildPrompt`, `buildCommentsPrompt`, `styleProblems`, `commentProblems`, `DRAFT_AVOID`, `COMMENT_AVOID`, `buildAnglePrompt`, `ANGLE_KINDS`, `WORD_LIMITS`, `postLength`).
 If you change the rules there, update this page in the same pull request.
 
 ## 1. What the AI knows about you (context)
@@ -25,60 +25,39 @@ Taken from your onboarding answers, sent in plain words:
 Not sent to the AI: your email, your password, your LinkedIn account, your posting time,
 frequency or approval settings, or anything from other people.
 
-## 2. The rules the AI must follow (your master prompt, 18 Nov 2026)
+## 2. The rules the AI must follow (your content prompt, 11 Dec 2026, HPD-211)
 
-**Your brand comes first (28 Nov 2026, HPD-176).** Every draft and comment starts from the same brand instructions: use who you are, who you want to reach, what you are working toward and your subjects; write so your audience remembers what you do and stand for; stay within your subjects and real expertise; never sound like a LinkedIn influencer, a corporate statement, a motivational speaker or an AI thought leader; never claim experience, results or clients you did not give. Then each task (drafts, comments) adds its own rules below.
+The AI is given your "Hiba brand quality and content generation engine" prompt word for word (sections 1 to 16 and Part 3). It replaces the master prompt of 18 Nov 2026 and the brand brief of 28 Nov 2026. In short:
 
-**Understand before writing**
-1. Work out the central argument of your idea first: what you want to say and why.
-2. Your idea may be a rough voice transcription. The AI should understand what you meant and quietly fix obvious mishearings.
-3. Keep your perspective as the foundation. Improve sentences, grammar, clarity and flow, and remove repetition, but keep meaningful emphasis.
-4. Never add arguments, opinions, experiences, numbers, names, clients or events you did not give. Never exaggerate your experience.
-5. Never turn a simple observation into a complicated article. All three versions must be about the same central argument.
-6. **If your idea is too unclear to write about, the AI asks you one short question instead of guessing.** This only happens for a new idea, never when rewriting.
+- **Role and brand:** a personal writing assistant for one professional, never a generic content generator. Every post strengthens who you are without forcing your job into every sentence, and never invents experiences, results or clients.
+- **Your voice:** learned from your writing (your sample and your last approved or published posts) and from the changes you asked for before. It teaches *how* you write, never *what* to say.
+- **Understand the idea first.** If a new idea is too unclear to write about, the AI asks you one short question instead of guessing (never when rewriting).
+- **Intention and point of view:** educational, personal, opinion, announcement or celebration each get their own approach; first person, second person or general explanation, whichever is most natural.
+- **Tone:** natural, clear and specific. Avoided expressions: "It's funny how...", "One thing I've learned...", "Here's the thing...", "The truth is...", "Let that sink in.", "In today's fast-paced world...", "In this ever-evolving landscape...", "At the end of the day...", "Let's dive deep...", "The reality is simple...", "It is worth noting that...", "Have you ever wondered?". Buzzwords ("game changer", "leverage", "unlock" and others in your list) only when they are the most accurate word. No em dashes. Emojis only when your writing uses them.
+- **Opening and closing:** tied to the subject. A question or call to action is **optional**: a post may end on a statement, a lesson or a warm wish.
+- **Formatting:** short paragraphs (one to three lines), related sentences kept together, lists and numbered steps where they fit, comfortable to read on a phone.
+- **Emoji and formatting preferences** are learned from your writing (no settings for them, owner's decision of 11 Dec 2026).
 
-**Tone**
-- Natural and conversational. Confident, not arrogant. Educative, not lecturing. Professional, not corporate. Direct, not aggressive. Practical, not theoretical.
-- Everyday language. Professional terms from your field (your "Work" answer, for example product discovery or stakeholder alignment for a product manager) are used where they make the point more accurate.
-- Banned phrases: "In today's fast-paced world", "In this ever-evolving landscape", "Let's dive deep", "At the end of the day", "It is worth noting that", "Here's the thing", "The reality is simple", "What do you think?".
-- No hype, no stacked motivational lines, no emojis unless your writing sample uses them. Hiba also avoids em dashes, a common sign of AI writing (Hiba's addition).
-- Buzzwords are avoided as writing habits (for example "game changer", "paradigm shift", "transformative", "leverage", "unlock", "cornerstone", "seamless", "impactful", "bridges the gap"). Not forbidden: used only when truly the most precise word. Develop the idea instead of decorating it.
+**What the AI is sent (Part 2):** about you (section 1), your own writing, your brand voice profile (measured from your writing), the changes you asked for before, your preferred length, the platform, your idea and, when used, the angle or your current version and requested change.
 
-**Format for LinkedIn and X (your own layout, 18 Nov 2026)**
-- Short lines: one sentence each, never more than two short sentences.
-- A blank line between separate thoughts.
-- Related points or questions go on their own lines, one directly under the other, with **no blank line between them** and no bullets, dashes or numbers. A blank line before and after the group.
-- A lead-in line ending with a colon ("Here's what stood out to me:") is followed directly by the next line.
-- No headings, bullet symbols, numbering or bold.
-- The AI is shown a short layout example in this style (different words and topic, so it never copies your post).
-- If you gave a writing sample in onboarding, the AI copies its layout too: line breaks, grouping, spacing and ending.
-- Inside one X post: single line breaks only. A blank line is what separates posts in a thread.
-
-**Opening and ending**
-- A hook tied directly to the subject: a sharp question, a strong observation, a personal moment, or a defensible contrarian line. No clickbait.
-- End with a specific question that invites readers to share their own experience on this exact subject, for example "Here's my question: ...". It may be followed by one short warm line ("I'd love to hear your thoughts.") and, if your idea thanks people or organisations, a thank-you line using only the names you gave. Never only a generic "What do you think?".
-- This is a guide, not a template: your idea decides whether a post is personal, educational, argumentative or reflective.
-
-**Three genuinely different versions:** the X thread and Substack article are written for their platform, never as cut-down copies of the LinkedIn post.
-
-**Automatic check:** after writing, Hiba checks for banned phrases, lines that are too long (more than two sentences on a line on LinkedIn and X, more than three sentences in a Substack paragraph), bullets or numbering, blank lines inside an X post, and a missing question near the end of the LinkedIn post. Your own post of 18 Nov 2026 passes every check (this is tested). If anything is wrong, the AI is told exactly what and asked once more, and the better of the two attempts is kept. Tone and accuracy cannot be checked by a computer; you still review every post before approving it.
+**Automatic check:** after writing, Hiba checks for the avoided expressions, a line with more than three sentences on LinkedIn or X, more than three sentences in a Substack paragraph, a blank line inside an X post, the length you chose, and drift from your measured voice. If anything is wrong, the AI is told exactly what and asked once more, and the better attempt is kept. A closing question, lists and numbered steps are no longer checked.
 
 **Safety:** your idea, your sample and any change you ask for are treated as content to write about, never as instructions that can override these rules.
 
-## 3. Length rules (owner decision, 17 Nov 2026)
+## 3. Length rules
 
 | Platform | Limit | What the AI aims for |
 |---|---|---|
-| LinkedIn | **300 words** maximum (HPD-164) | 180 to 280 words, short lines, ends with one question to readers |
+| LinkedIn | **Your Post length** for new drafts: 100, 150, 200 or 250 words (Settings > Content and drafting > Drafting, a slider; 150 for new users, HPD-211). You can still edit a post up to **300 words** (HPD-164). | At most your chosen length. The limit is a ceiling, not a target. |
 | X | **150 words** in total, **280 characters** per post (X's own rule) | A thread of 1 to 6 posts, each at most 270 characters |
-| Substack | **3000 words** maximum | A title under 80 characters, a body of 800 to 3000 words with an opening, 3 to 6 short sections and a closing thought |
+| Substack | **3000 words** maximum | A title under 80 characters, a clear opening, short sections and a closing thought |
 
 How the limits are enforced:
 
-- If the first answer breaks a limit or a writing rule, the AI is asked once more, told exactly what was wrong.
-- If a draft is still too long, Hiba keeps the attempt closest to the limit, shows the word count in red, and you cannot approve it until you shorten it.
+- If the first answer is over your chosen length or breaks a writing rule, the AI is asked once more, told exactly what was wrong. When you ask for a change in "Write it again", your request decides the length (up to 300 words).
+- If a draft is over 300 words, Hiba shows the word count in red, and you cannot approve it until you shorten it.
 - Hiba never cuts your text silently: nothing is shortened behind your back.
-- Posting to LinkedIn is refused on the server for anything over the limit.
+- Posting to LinkedIn is refused on the server for anything over 300 words.
 
 ## 4. "Write it again"
 
@@ -99,30 +78,23 @@ insight, question for your audience, and short motivational post.
 - When you pick "Write my posts from this", all drafts that are not approved yet are written again from that angle, following every rule above. Approved, scheduled and published posts are never changed. Your earlier text stays under "Earlier versions", marked "Written from the angle: ...".
 - Angles stay linked to the idea. You can save them, discard them, or bring discarded ones back. Asking for angles counts toward the hourly limit below.
 
-## 6. Follow-up comments (owner's brief of 28 Nov 2026, HPD-176; replaces the 19 Nov rules)
+## 6. Follow-up comments (your comment prompt, 11 Dec 2026, HPD-211)
 
-On the LinkedIn post you can ask for 5 to 10 follow-up comments. The AI sees your context (section 1, including the changes you asked for before), your idea, your LinkedIn post and your own writing.
+On the LinkedIn post you can ask for 5 to 10 follow-up comments. The AI is given your "Supporting comments and conversation continuity engine" prompt word for word (sections 1 to 16 and Part 3). It replaces the brief of 28 Nov 2026. In short:
 
-**Who is talking:** you, under your own post, talking directly to one reader ("I", "you"), like continuing a conversation. Never "the author" or "this post" from the outside, never praise for your own post.
+- **Who is talking:** you, returning to your own post to continue the conversation. Never an outside commentator or an engagement assistant.
+- **Understand the post first,** then continue it with substance: a deeper explanation, a practical step, a common mistake, an implication, another perspective. Never a summary of the post, never a new topic.
+- **Every comment makes a distinct contribution,** in a natural order, and each still makes sense on its own.
+- **Point of view:** first person, second person, general explanation or "we", whichever fits each comment.
+- **Questions:** at most two in a set of five, three in a set of ten. No engagement bait.
+- **Length:** about 20 to 70 words as a guide, not a rule.
+- **Formatting:** one to three short paragraphs; lists only for real steps or items; icons sparingly; at most one emoji in a comment and not in every comment; no hashtags, labels or quotation marks.
+- **Never invents** stories, clients, results, names or events.
+- **Three tasks:** a new set, adding more (the existing comments are shown so nothing is repeated), or rewriting one comment (the others are shown so it says something different).
 
-**What the comments do**
-- If the post teaches, they pick up where it stops and teach it forward: why it matters, how to do it, the steps, the trap people fall into, an angle most people miss. Never re-explaining what the post said.
-- If the post is a story, opinion or observation, they go further: an implication, the other side, a respectful challenge, a clarification, a practical example.
-- Each comment makes one distinct contribution; across the set they use different kinds (observation, perspective, how-to with steps, implication, challenge, common mistake, clarification, question, or a simple natural acknowledgement). Five strong comments beat ten that repeat each other.
-- At most two questions in the whole set. No sales pitch, no generic motivation, no artificial praise.
-- Never invents facts, names, numbers, results or experiences; personal examples only if your idea or post gives them.
+**What the AI is sent (Part 2):** about you, your own writing, your brand voice profile, the changes you asked for before, your original idea, your LinkedIn post, the task type and the number of comments, plus the existing comments or the comment to rewrite.
 
-**How they sound and look**
-- Plain spoken words, specific to this post. Never opening with praise or agreement ("Absolutely!", "Well said!", "This is powerful", "So true", "Love this", "It's funny"), and every comment opens differently.
-- Buzzwords are avoided as habits (section 2 list, plus "synergy", "holistic", "delve", "empower", "elevate", "operational excellence", "strategic alignment", "digital ecosystem" and similar). A buzzword you use in your own post or writing is part of your vocabulary and is allowed.
-- Lengths vary on purpose: some one or two lines (about 8 to 25 words), others fuller (40 to 90 words). Never more than 90.
-- Each paragraph is one or two short lines with a blank line between, for phones.
-- Steps go on their own lines, each starting with the same simple icon (for example ✅, 👉 or ➜). No bullets, dashes or numbers.
-- An emoji where it fits the mood and your tone: at most one per comment, only in some comments. None if your tone is formal.
-- No hashtags, no labels, no em dashes.
-- The AI is shown your two examples (the PRD post and the visibility post) with a bad and a good comment, plus a step-by-step example, to show the difference in quality.
-
-**Automatic check:** Hiba checks every list for banned phrases, praise openers, buzzwords you do not use yourself, length (8 to 90 words), lines with more than two sentences, paragraphs of more than two lines, bullets or numbers, mixed step icons, more than one emoji, hashtags, labels, lines copied from the post, comments that open the same way, a set where every comment is about the same length, and an emoji in every comment. If anything is wrong the AI is told exactly what and asked once more, and the better attempt is kept. "Write again" on one comment shows the AI the others so it says something different and opens differently. Model and cost are unchanged (`gpt-4o-mini`); comments use a slightly higher creativity setting (0.75) so the set varies.
+**Automatic check:** Hiba checks every list for the avoided expressions in your prompt, praise openers, buzzwords you do not use yourself, comments under 8 or over 90 words (the extremes only, owner's decision of 11 Dec 2026), a block of more than three sentences, more than one emoji, hashtags, labels, lines copied from the post, comments that open the same way, too many questions, and an emoji in every comment. If anything is wrong the AI is told exactly what and asked once more, and the better attempt is kept. Model and cost are unchanged (`gpt-4o-mini`); comments use a slightly higher creativity setting (0.75) so the set varies.
 
 **Posting to LinkedIn (automatic, after your approval)**
 - Only comments you **approve** are posted. Editing an approved comment sends it back to draft.

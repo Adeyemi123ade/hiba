@@ -164,3 +164,19 @@ test('signed in: the landing page goes straight to Home, so Back does not leave 
   await page.goto('/')
   await expect(page).toHaveURL(/\/dashboard\/home$/)
 })
+
+test('Drafting: Post length is a slider in steps of 50, 150 for new users, and is saved (HPD-211)', async ({ page }) => {
+  const db = await start(page)
+  await page.goto('/dashboard/home?settings=drafting')
+  const slider = panel(page).getByRole('slider', { name: /Post length/ })
+  await expect(slider).toHaveValue('150')
+  await expect(panel(page).getByText('150 words')).toBeVisible()
+  await slider.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(slider).toHaveValue('200')
+  await expect(panel(page).getByText('200 words')).toBeVisible()
+  await expect.poll(() => (db.profiles[0].onboarding as Record<string, unknown>).postLength).toBe('200')
+  // The other answers are kept.
+  expect((db.profiles[0].onboarding as Record<string, unknown>).preferredName).toBe('Ada')
+  await page.screenshot({ path: 'test-results/settings-post-length.png' })
+})

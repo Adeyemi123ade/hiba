@@ -363,8 +363,47 @@ export function DraftingSettings() {
           <Toggle id={`drafting-${r.key}`} on={prefs[r.key]} onChange={() => void flip(r.key)} disabled={busy || !online} />
         </div>
       ))}
+      <PostLength saved={answers.postLength} disabled={!online}
+        onSave={async (words) => {
+          setProblem(null)
+          const failed = await save({ ...answers, postLength: String(words) })
+          if (failed) setProblem(failed === 'session' ? 'Your session expired. Sign in again to continue.' : failed)
+        }} />
       {problem && <p role="alert" className="text-sm text-red-700">{problem}</p>}
     </Card>
+  )
+}
+
+/** The lengths a new LinkedIn draft can be (owner, 11 Dec 2026, HPD-211). Same as the drafting function. */
+const POST_LENGTHS = [100, 150, 200, 250] as const
+const DEFAULT_POST_LENGTH = 150
+function readPostLength(value: string | string[] | undefined): number {
+  const n = Number(value)
+  return (POST_LENGTHS as readonly number[]).includes(n) ? n : DEFAULT_POST_LENGTH
+}
+
+/** Post length (HPD-211): a slider on the Drafting card that moves in steps of 50 words. */
+function PostLength({ saved, disabled, onSave }: { saved: string | string[] | undefined; disabled: boolean; onSave: (words: number) => Promise<void> }) {
+  const [words, setWords] = useState(() => readPostLength(saved))
+  function change(next: number) {
+    if (next === words) return
+    setWords(next)
+    void onSave(next)
+  }
+  return (
+    <div className="rounded-[var(--radius-md)] bg-[var(--color-bg-light-green)] p-4">
+      <label htmlFor="drafting-length" className="flex items-center justify-between gap-4 text-sm font-semibold text-[var(--color-text-primary)]">
+        <span>Post length</span>
+        <span className="rounded-full bg-[var(--color-primary-soft)] px-2.5 py-0.5 text-[var(--color-primary-dark)]">{words} words</span>
+      </label>
+      <span className="block text-sm text-[var(--color-text-secondary)]">The longest I make a new draft.</span>
+      <input id="drafting-length" type="range" min={POST_LENGTHS[0]} max={POST_LENGTHS[POST_LENGTHS.length - 1]} step={50} value={words}
+        onChange={(e) => change(Number(e.target.value))} disabled={disabled}
+        className="mt-3 w-full accent-[var(--color-primary-dark)] disabled:opacity-50" />
+      <div aria-hidden className="mt-1 flex justify-between text-xs text-[var(--color-text-secondary)]">
+        {POST_LENGTHS.map((n) => <span key={n}>{n}</span>)}
+      </div>
+    </div>
   )
 }
 
