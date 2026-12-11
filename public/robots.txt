@@ -2,7 +2,9 @@ User-agent: *
 Allow: /
 Disallow: /dashboard/
 Disallow: /onboarding
-Disallow: /auth/
+Disallow: /auth
 Disallow: /admin
+Disallow: /profile/
+Disallow: /not-found
 
-Sitemap: https://hiba-neon.vercel.app/sitemap.xml
+Sitemap: https://www.hellohiba.app/sitemap.xml

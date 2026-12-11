@@ -26,6 +26,7 @@ test('opening a page while signed out, then signing in, opens that page', async 
 test('after pressing Sign out, the next sign-in opens Home', async ({ page }) => {
   await start(page)
   await page.goto('/dashboard/calendar')
+  await expect(page).toHaveURL(/\/auth$/)
   await signIn(page, ME.email, PASSWORD)
   await expect(page).toHaveURL(/\/dashboard\/calendar$/)
   await signOut(page)

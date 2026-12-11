@@ -19,6 +19,9 @@ export function useTyping(): boolean {
 
   useEffect(() => {
     const update = () => setTyping(isTextField(document.activeElement))
+    // Check again once this screen is on view: the box that had focus while it was rendering (the
+    // sign-in password, for example) may have gone without a focusout, which left the menu hidden.
+    update()
     // focusout fires before the next field gets focus: check once focus has settled.
     const onFocusOut = () => setTimeout(update, 0)
     const vv = window.visualViewport

@@ -2406,7 +2406,8 @@ async function handle(req: Request, run: Run): Promise<Response> {
     let list = parseComments(answer.text ?? '')
     if (!list && timeLeft() > COMMENT_CALL_MS) {
       // Timed out, empty or unreadable: ask once more before giving up.
-      if (answer.text) console.error('Comments reply not usable', answer.text.slice(0, 300))
+      // Only the length: the reply holds the person's own words, which never belong in the logs (HPD-212).
+      if (answer.text) console.error('Comments reply not usable', answer.text.length, 'characters')
       answer = await askOpenAIDetailed(key, prompt.system, prompt.user, listOpts)
       list = parseComments(answer.text ?? '')
     }
