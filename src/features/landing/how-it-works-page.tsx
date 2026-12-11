@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, Bell, Calendar, FileText, Home, Image, Loader2, Mic, PenLine, Send, Settings } from 'lucide-react'
 import { HibaLogo } from '@/components/brand/hiba-logo'
 import { PlatformLogo } from '@/components/ui/platform-logo'
+import { PageMeta } from '@/components/seo/page-meta'
 import { DEMO_COMMENTS, DEMO_COMMENT_COUNT, DEMO_IDEA, DEMO_POST } from './demo-post'
 import { ClosingBand, SiteFooter, SiteHeader } from './site-chrome'
 import './landing.css'
@@ -98,6 +99,7 @@ export function HowItWorksPage() {
   return (
     <div className="lp">
       <title>How Hiba works</title>
+      <PageMeta path="/how-it-works" description="Watch one real idea become a LinkedIn post." />
       <SiteHeader faqHref="/#faq" />
       <main>
         <div className="wrap demo">
@@ -108,7 +110,7 @@ export function HowItWorksPage() {
                 <div className="views">
                   <div className={on('capture')}>
                     <div className="acard">
-                      <h4>Record your idea</h4>
+                      <div className="t4">Record your idea</div>
                       <p className="sub">Talk it through or type it. I'll help you shape it into a post.</p>
                       <div className="ibox">
                         {typed ? <div className="t">{idea}<span className="caret" /></div> : <div className="t ph">Type or tap the microphone to talk.</div>}
@@ -123,7 +125,7 @@ export function HowItWorksPage() {
                   </div>
                   <div className={on('working')}>
                     <div className="acard">
-                      <h4 style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Loader2 size={14} className="spin" />Turning your idea into posts...</h4>
+                      <div className="t4" style={{ display: 'flex', gap: 6, alignItems: 'center' }}><Loader2 size={14} className="spin" />Turning your idea into posts...</div>
                       <p className="sub" style={{ marginTop: 3 }}>This can take a few seconds.</p>
                     </div>
                     <div className="acard"><div className="sk" style={{ width: '70%', marginTop: 0 }} /><div className="sk" /><div className="sk" style={{ width: '85%' }} /></div>
@@ -137,14 +139,14 @@ export function HowItWorksPage() {
                       <div className="cnt">{countText(DEMO_POST)}</div>
                       <div className="three"><span className="b">Write it again</span><span className="b">Copy</span><span className={tap === 'approve' ? 'b f tap' : 'b f'}>Approve</span></div>
                     </div>
-                    <div className="acard peek"><h5>Follow-up comments</h5><p>Posts with follow-up comments can attract deeper conversations.</p></div>
+                    <div className="acard peek"><div className="t5">Follow-up comments</div><p>Posts with follow-up comments can attract deeper conversations.</p></div>
                   </div>
                   <div className={on('final')}>
                     <p className="pt">Your post</p>
                     <div className="acard">
-                      <h4>Final check</h4>
+                      <div className="t4">Final check</div>
                       <p className="sub">This is exactly what goes out <b>publicly</b> on your LinkedIn.</p>
-                      <div className="sched"><h5>Schedule: when should it go out?</h5><div className="in"><span>Pick a date and time</span><span>&#9662;</span></div></div>
+                      <div className="sched"><div className="t5">Schedule: when should it go out?</div><div className="in"><span>Pick a date and time</span><span>&#9662;</span></div></div>
                       <div className="li">
                         <div className="who"><span className="av">Y</span>You</div>
                         <div className="t">{DEMO_POST}</div>
@@ -161,7 +163,7 @@ export function HowItWorksPage() {
                       <div className="draft"><div className="t" style={{ height: 120 }}>{DEMO_POST}</div></div>
                       <div className="done"><b>Published.</b><div className="r"><span>Posted on LinkedIn.</span><span className="vl">View on LinkedIn</span></div></div>
                     </div>
-                    <div className="acard peek"><h5>Follow-up comments</h5><p>{DEMO_COMMENT_COUNT} posted under it, one by one.</p></div>
+                    <div className="acard peek"><div className="t5">Follow-up comments</div><p>{DEMO_COMMENT_COUNT} posted under it, one by one.</p></div>
                   </div>
                 </div>
                 <div className="tabs">
@@ -188,7 +190,7 @@ export function HowItWorksPage() {
                 <li key={title}>
                   <button className={step === i ? 'stg on' : 'stg'} type="button" aria-pressed={step === i} onClick={() => choose(i)}>
                     <span className="ic"><Icon size={20} aria-hidden="true" /></span>
-                    <h3>{title}</h3><p>{text}</p>
+                    <span className="t3">{title}</span><p>{text}</p>
                     <span className="bar" ref={(el) => { bars.current[i] = el }} />
                   </button>
                 </li>

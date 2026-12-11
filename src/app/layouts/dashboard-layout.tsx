@@ -13,6 +13,7 @@ import { useIsAdmin } from '@/features/admin/admin-api'
 import { SettingsPanel } from '@/features/settings/settings-panel'
 import { HibaLogo } from '@/components/brand/hiba-logo'
 import { openScreen, useSettingsLink } from '@/features/settings/settings-nav'
+import { useTyping } from '@/app/layouts/use-typing'
 
 const NAV = [
   { to: '/dashboard/home', label: 'Home', icon: Home },
@@ -49,6 +50,8 @@ export function DashboardLayout() {
   const location = useLocation()
   const settingsOpen = openScreen(location.search) !== null
   const settings = useSettingsLink()
+  // While typing on a phone, the bottom menu steps aside so the keyboard never pushes it over the text.
+  const typing = useTyping()
   const pageClass = ({ isActive }: { isActive: boolean }) => linkClass({ isActive: isActive && !settingsOpen })
   const tabClass = ({ isActive }: { isActive: boolean }) => tab(isActive && !settingsOpen)
 
@@ -116,6 +119,7 @@ export function DashboardLayout() {
 
       <nav
         aria-label="Main"
+        hidden={typing}
         className="fixed inset-x-0 bottom-0 z-10 flex border-t border-[var(--color-border)] bg-[var(--color-surface)] lg:hidden"
       >
         {NAV.map(({ to, label, icon: Icon }) => (

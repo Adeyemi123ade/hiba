@@ -1,6 +1,6 @@
 import { clsx } from 'clsx'
-import logoGreen from '@/assets/landing/logo-green.png'
-import logoWhite from '@/assets/landing/logo-white.png'
+import logoGreen from '@/assets/landing/logo-green.webp'
+import logoWhite from '@/assets/landing/logo-white.webp'
 
 /**
  * The Hiba logo (owner, 5 Dec 2026, HPD-203). The mark already spells the name, so no word sits beside it.

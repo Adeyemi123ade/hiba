@@ -1,12 +1,13 @@
 import { Link } from 'react-router-dom'
 import { CONTACT_EMAIL, EFFECTIVE_DATE } from '@/lib/legal'
 import { PRIVACY, TERMS, type LegalSection } from '@/features/legal/legal-content'
+import { PageMeta } from '@/components/seo/page-meta'
 
-function LegalPage({ title, blurb, sections }: { title: string; blurb: string; sections: LegalSection[] }) {
+function LegalPage({ title, path, blurb, sections }: { title: string; path: string; blurb: string; sections: LegalSection[] }) {
   return (
     <div className="min-h-screen bg-[var(--color-bg-cream)] px-4 py-10">
       <title>{`${title} · Hiba`}</title>
-      <meta name="description" content={blurb} />
+      <PageMeta path={path} description={blurb} />
       <article className="mx-auto max-w-2xl text-[var(--color-text-primary)]">
         <nav className="mb-6 flex flex-wrap gap-4 text-sm">
           <Link to="/auth" className="text-[var(--color-primary-dark)] hover:underline">Back to sign in</Link>
@@ -32,9 +33,9 @@ function LegalPage({ title, blurb, sections }: { title: string; blurb: string; s
 }
 
 export function PrivacyPage() {
-  return <LegalPage title="Privacy Policy" blurb="How Hiba collects, uses and protects your personal information." sections={PRIVACY} />
+  return <LegalPage title="Privacy Policy" path="/privacy" blurb="How Hiba collects, uses and protects your personal information." sections={PRIVACY} />
 }
 
 export function TermsPage() {
-  return <LegalPage title="Terms of Service" blurb="The terms for using Hiba." sections={TERMS} />
+  return <LegalPage title="Terms of Service" path="/terms" blurb="The terms for using Hiba." sections={TERMS} />
 }

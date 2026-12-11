@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, Check } from 'lucide-react'
-import hero from '@/assets/landing/hero.jpg'
+import hero from '@/assets/landing/hero.webp'
 import { FaqPanel } from './faq'
 import { ClosingBand, SiteFooter, SiteHeader } from './site-chrome'
 import { LINKS } from './site'
 import { useSession } from '@/features/auth/use-session'
+import { PageMeta } from '@/components/seo/page-meta'
 import './landing.css'
 
 const SETUP = [
@@ -50,10 +51,11 @@ export function LandingPage() {
   return (
     <div className="lp">
       <title>Hiba. Your Professional Brand Manager.</title>
+      <PageMeta path="/" description="Share a thought from your daily activity by voice or type it. Hiba drafts a LinkedIn post that sounds just like you, then publishes it on your schedule, only after you review and approve it." />
       <SiteHeader faqHref="#faq" />
       <main>
         <section className="hero" aria-labelledby="hero-title">
-          <div className="bg"><img src={hero} width={1100} height={1100} alt="A smiling woman with headphones shares an idea on her phone." /></div>
+          <div className="bg"><img src={hero} width={1100} height={1100} fetchPriority="high" alt="A smiling woman with headphones shares an idea on her phone." /></div>
           <div className="wrap">
             <div className="copy">
               <h1 id="hero-title">Let's showcase<em>your values to the world.</em></h1>

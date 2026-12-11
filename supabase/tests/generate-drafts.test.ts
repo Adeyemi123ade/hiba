@@ -3,8 +3,8 @@
 import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
-  ANGLE_KINDS, COMMENTS_MAX, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  parseClarify, parseComments, parseOneComment, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
+  parseClarify, parseComments, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -35,29 +35,29 @@ describe('word limits (LinkedIn 300, X 150 in total, Substack 3000)', () => {
   })
 })
 
-describe('writing rules', () => {
+describe('writing rules (owner\'s content prompt, 11 Dec 2026, HPD-211)', () => {
   it('finds nothing wrong with a draft that follows them', () => {
     expect(styleProblems(good)).toEqual([])
     expect(qualityScore(good)).toBe(0)
   })
 
-  it('catches banned phrases, also with a curly apostrophe', () => {
-    const problems = styleProblems(drafts({ linkedin: 'In today’s fast-paced world, focus wins.\n\nWhat do you focus on?' }))
-    expect(problems).toContain('it used banned phrases: "in today\'s fast-paced world"')
+  it('catches the generic expressions the prompt lists, also with a curly apostrophe', () => {
+    const problems = styleProblems(drafts({ linkedin: 'In today’s fast-paced world, focus wins.\n\nThe truth is, few people try.' }))
+    expect(problems).toContain('it used generic expressions: "The truth is...", "In today\'s fast-paced world..."')
   })
 
-  it('catches lines with more than two sentences', () => {
-    expect(styleProblems(drafts({ linkedin: 'One. Two. Three.\n\nWhat do you think about it?' })))
-      .toContain('LinkedIn had 1 line(s) with more than two sentences')
+  it('catches lines with more than three sentences, not three', () => {
+    expect(styleProblems(drafts({ linkedin: 'One. Two. Three.\n\nThat is it.' }))).toEqual([])
+    expect(styleProblems(drafts({ linkedin: 'One. Two. Three. Four.\n\nThat is it.' })))
+      .toContain('LinkedIn had 1 line(s) with more than three sentences; keep paragraphs short for phones')
   })
 
   it('does not count e.g. or Dr. as the end of a sentence', () => {
     expect(styleProblems(drafts({ linkedin: 'Ask Dr. Bello, e.g. on Monday. Then decide.\n\nWould you ask?' }))).toEqual([])
   })
 
-  it('catches bullet points and numbered lines', () => {
-    const problems = styleProblems(drafts({ linkedin: 'Three things:\n- focus\n2) rest\n\nWhich matters most?' }))
-    expect(problems).toContain('it used bullets, dashes or numbers at the start of lines; put each point on its own plain line instead')
+  it('allows lists and numbered steps', () => {
+    expect(styleProblems(drafts({ linkedin: 'Three steps:\n1. focus\n2. rest\n3. review\n\nThat order matters.' }))).toEqual([])
   })
 
   it('catches a blank line inside an X post', () => {
@@ -70,14 +70,31 @@ describe('writing rules', () => {
       .toContain('Substack had 1 paragraph(s) with more than three sentences')
   })
 
-  it('wants LinkedIn to end with a question, hashtags may follow it', () => {
-    expect(styleProblems(drafts({ linkedin: 'I cancelled two meetings.\n\nThat is all.' })))
-      .toContain('LinkedIn did not end with a specific question that invites readers to share')
-    expect(styleProblems(drafts({ linkedin: 'I cancelled two meetings.\n\nWould you?\n\n#work #focus' }))).toEqual([])
+  it('does not require a closing question: a post may end on a statement', () => {
+    expect(styleProblems(drafts({ linkedin: 'I cancelled two meetings.\n\nThat is all.' }))).toEqual([])
   })
 
   it('weighs a broken rule far more than a few extra words', () => {
-    expect(qualityScore(drafts({ linkedin: words(305) }))).toBeGreaterThan(25)
+    expect(qualityScore(drafts({ linkedin: words(305) }))).toBe(5)
+    expect(qualityScore(drafts({ linkedin: 'The truth is, focus wins.' }))).toBeGreaterThan(5)
+  })
+})
+
+describe('post length (HPD-211)', () => {
+  it('new LinkedIn drafts keep to the length the person chose, 150 when not chosen', () => {
+    expect(DEFAULT_POST_LENGTH).toBe(150)
+    expect(postLength(null)).toBe(150)
+    expect(postLength({ onboarding: { postLength: '200' } })).toBe(200)
+    expect(postLength({ onboarding: { postLength: '175' } })).toBe(150)
+    expect(overLimits(drafts({ linkedin: words(201) }), 200)).toEqual(['LinkedIn was 201 words; the limit is 200'])
+    expect(overLimits(drafts({ linkedin: words(200) }), 200)).toEqual([])
+  })
+
+  it('tells the AI the chosen length', () => {
+    const { system, user } = buildPrompt({ onboarding: { postLength: '100' } }, 'idea', undefined, undefined, undefined, ['linkedin'])
+    expect(user).toContain('Preferred length: 100 words')
+    expect(system).toContain('### 10. CONTENT LENGTH')
+    expect(buildPrompt(null, 'idea').user).toContain('Preferred length: 150 words')
   })
 })
 
@@ -192,23 +209,6 @@ describe('follow-up comments', () => {
     expect(commentProblems(goodSet, prdPost)).toEqual([])
   })
 
-  it('rejects the owner\'s bad example: praise opener and buzzwords', () => {
-    const bad = 'Absolutely! Context is the cornerstone of successful product execution. It bridges the gap between strategic alignment and operational excellence, ensuring stakeholders leverage clarity to drive impactful outcomes.'
-    const problems = commentProblems([bad], prdPost)
-    expect(problems).toEqual(expect.arrayContaining([
-      'comment 1 opens with "absolutely"; start with the point itself, not praise or agreement',
-      expect.stringMatching(/^comment 1 sounds artificial \(.*"leverage".*"cornerstone".*\)/),
-      'comment 1 has a line with more than two sentences; split it for phones',
-    ]))
-  })
-
-  it('does not mistake a real opening for a praise opener', () => {
-    expect(commentProblems(['Exactly how you frame the requirement decides what gets built.'], 'The post')).toEqual([])
-    expect(commentProblems(['Absolutely nothing changes until someone writes down the why.'], 'The post')).toEqual([])
-    expect(commentProblems(['Exactly. And the why is the part people skip most often.'], 'The post'))
-      .toContain('comment 1 opens with "exactly"; start with the point itself, not praise or agreement')
-  })
-
   it('allows a buzzword the person uses in their own post or writing', () => {
     const c = 'The real leverage is in writing the why next to each requirement, not in adding more pages.'
     expect(commentProblems([c], 'The post')).toEqual([expect.stringContaining('"leverage"')])
@@ -216,42 +216,66 @@ describe('follow-up comments', () => {
     expect(commentProblems([c], 'The post', { own: 'I leverage templates.' })).toEqual([])
   })
 
+  it('rejects the owner\'s bad example: praise opener and buzzwords', () => {
+    const bad = 'Absolutely! Context is the cornerstone of successful product execution. It bridges the gap between strategic alignment and operational excellence, ensuring stakeholders leverage clarity. That is why it matters so much.'
+    const problems = commentProblems([bad], prdPost)
+    expect(problems).toEqual(expect.arrayContaining([
+      'comment 1 used generic expressions: "Absolutely!"',
+      'comment 1 opens with "absolutely"; start with the point itself, not praise or agreement',
+      expect.stringMatching(/^comment 1 sounds artificial \(.*"leverage".*"cornerstone".*\)/),
+      'comment 1 has a long block; split it into two or three short paragraphs',
+    ]))
+  })
+
+  it('does not mistake a real opening for a praise opener, or "also true" for "so true"', () => {
+    expect(commentProblems(['Absolutely nothing changes until someone writes down the why.'], 'The post')).toEqual([])
+    expect(commentProblems(['That is also true for the people who join the team later on.'], 'The post')).toEqual([])
+    expect(commentProblems(['Well said, and the why is the part people skip most often.'], 'The post'))
+      .toContain('comment 1 opens with "well said"; start with the point itself, not praise or agreement')
+  })
+
   it('names every broken rule, by comment number', () => {
     const problems = commentProblems([
       'Great point, thanks.',
       words(91),
       `${ok} #focus`,
-      `1. ${ok}`,
-      'First line here.\nSecond line here.\nThird line here.',
-      'Steps:\n- one thing to do\n- another thing to do',
-      'Do this:\n✅ one step\n👉 another step',
+      `Comment 4: ${ok}`,
+      'One here. Two here. Three here. Four here.',
       'Nice 🎉 and more 🚀 words to reach the minimum length.',
     ], 'The post')
     expect(problems).toEqual(expect.arrayContaining([
-      'comment 1 used banned phrases: "great point"',
+      'comment 1 used generic expressions: "Great point."',
       'comment 1 opens with "great point"; start with the point itself, not praise or agreement',
-      'comment 1 has 3 words; it needs at least 8',
-      'comment 2 has 91 words; the limit is 90',
+      'comment 1 has 3 words; it is too short to add anything',
+      'comment 2 has 91 words; aim for 20 to 70',
       'comment 3 has hashtags',
-      'comment 4 starts with a number or label',
-      'comment 5 has a paragraph of more than two lines; use short paragraphs with a blank line between them',
-      'comment 6 uses bullets, dashes or numbers; start each step with the same simple icon instead',
-      'comment 7 mixes different icons for its steps; use one icon for all of them',
-      'comment 8 has 2 emojis; use at most one',
+      'comment 4 starts with a label',
+      'comment 5 has a long block; split it into two or three short paragraphs',
+      'comment 6 has 2 emojis; use at most one',
     ]))
   })
 
-  it('wants a set that opens differently, varies in length and does not put an emoji in every comment', () => {
+  it('allows lists for real steps, with dashes, numbers or one icon', () => {
+    expect(commentProblems(['The order I would use:\n1. Write the decision\n2. Write why\n3. Note what would change it'], 'The post')).toEqual([])
+    expect(commentProblems(['Three things to write down:\n- the decision\n- the reason\n- the trigger to revisit'], 'The post')).toEqual([])
+  })
+
+  it('wants a set that opens differently, keeps questions few and does not put an emoji in every comment', () => {
     const same = [
-      `The truth is ${words(12, 'that')}`, `The truth is ${words(14, 'this')}`,
-      `Most teams ${words(13, 'skip')} 🙂`, `Context ages ${words(12, 'fast')} 🚀`,
+      `The truth is ${words(12, 'that')}?`, `The truth is ${words(14, 'this')}?`,
+      `Most teams ${words(13, 'skip')} 🙂?`, `Context ages ${words(12, 'fast')} 🚀`,
     ]
     const problems = commentProblems(same.map((c, i) => (i < 2 ? `${c} 😀` : c)), 'The post')
     expect(problems).toEqual(expect.arrayContaining([
       'comments 1 and 2 open the same way ("the truth"); open every comment differently',
-      'the comments are all about the same length; make some one or two short lines and others fuller',
+      'the set has 3 questions; use at most 2, only where they move the discussion forward',
       'every comment uses an emoji; use them in only a few, where they fit',
     ]))
+  })
+
+  it('allows three questions in a set of ten', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => `Point ${'abcdefghij'[i]} ${words(10, `w${i}`)}${i < 3 ? '?' : '.'}`)
+    expect(commentProblems(ten, 'The post').filter((p) => p.includes('questions'))).toEqual([])
   })
 
   it('checks a rewritten comment against the opening of the others', () => {
@@ -262,10 +286,14 @@ describe('follow-up comments', () => {
   it('adding more comments (HPD-189): the existing ones are context, and copies are caught', () => {
     const existing = ['The truth is simple: write it down.', 'Two people can read the same line and build different things.']
     const { system, user } = buildCommentsPrompt(null, 'idea', prdPost, { count: 5, existing })
-    expect(user).toContain('Write exactly 5 MORE follow-up comments')
+    expect(user).toContain('Task type: adding more')
+    expect(user).toContain('Requested number of comments: 5 additional comments')
     expect(user).toContain('(2) Two people can read the same line and build different things.')
-    expect(system).toContain('Reply with exactly 5 comments')
-    expect(buildCommentsPrompt(null, 'idea', prdPost, { count: 5 }).user).not.toContain('MORE')
+    expect(system).toContain('For additional comments, return exactly the requested number of new comments.')
+    const fresh = buildCommentsPrompt(null, 'idea', prdPost, { count: 5 })
+    expect(fresh.user).toContain('Task type: new set')
+    expect(fresh.user).toContain('Requested number of comments: 5')
+    expect(fresh.system).toContain('Separate comments with a line containing only `---`.')
     const problems = commentProblems(
       ['Two people can read the same line and build different things.', 'The truth is that nobody reads a PRD twice before building.'],
       'The post', { others: existing },
@@ -274,25 +302,34 @@ describe('follow-up comments', () => {
     expect(problems).toContain('comment 2 opens the same way as another comment ("the truth")')
   })
 
-  it('writes comments as the author, from the shared brand core, with past change requests as content', () => {
+  it('uses the owner\'s comment prompt, with their voice profile and past change requests as content', () => {
     const profile = { preferred_name: 'Ada', onboarding: { craft: ['product-manager'], tone: ['friendly'] } }
     const voice = { stats: measureVoice([words(40, 'Short line.')]), description: null, examples: [] }
     const { system, user } = buildCommentsPrompt(profile, 'idea', prdPost, { count: 5 }, voice, ['Less formal'])
-    expect(system).toContain('You are the person who wrote this LinkedIn post')
-    expect(system).toContain('THEIR BRAND')
-    expect(system).toContain('teach it forward')
-    expect(system).toContain('Under <feedback>')
-    expect(system).not.toContain('They do not use emojis') // comments follow their own emoji rule
+    expect(system).toContain('# HIBA: SUPPORTING COMMENTS AND CONVERSATION CONTINUITY ENGINE')
+    expect(system).toContain('You are the person who wrote the original LinkedIn post.')
+    expect(system).toContain('The default comment length is 20–70 words.')
+    expect(system).toContain('For a set of ten comments, use no more than three questions by default.')
+    expect(user).toContain('Brand voice profile:\n- Sentences average')
     expect(user).toContain('<feedback>\n- Less formal\n</feedback>')
-    expect(buildCommentsPrompt(profile, 'idea', prdPost, { count: 5 }).system).not.toContain('Under <feedback>')
+    const rewrite = buildCommentsPrompt(profile, 'idea', prdPost, { rewrite: 2, current: 'Old text.', others: ['Other one.'] })
+    expect(rewrite.user).toContain('Comment to rewrite (comment 2):\n<current>\nOld text.\n</current>')
+    expect(rewrite.system).toContain('For a rewritten comment, return only the new version of that comment.')
+    expect(rewrite.user).toContain('Brand voice profile: not measured yet')
   })
 
-  it('gives drafts the same brand core and keeps the closing question', () => {
+  it('uses the owner\'s content prompt: closing question optional, past change requests as content', () => {
     const { system, user } = buildPrompt(null, 'idea', undefined, undefined, undefined, ['linkedin'], ['Shorter'])
-    expect(system).toContain('THEIR BRAND')
-    expect(system).toContain('end with a specific question')
+    expect(system).toContain('# HIBA BRAND QUALITY AND CONTENT GENERATION ENGINE')
+    expect(system).toContain('A question is optional.')
+    expect(system).toContain('{"clarify":')
+    expect(system).toContain('{"linkedin":"The complete final LinkedIn draft."}')
+    expect(system).not.toContain('"x":')
     expect(user).toContain('<feedback>\n- Shorter\n</feedback>')
     expect(buildPrompt(null, 'idea').user).not.toContain('<feedback>')
+    const rewrite = buildPrompt(null, 'idea', { platform: 'linkedin', guidance: 'Shorter', current: 'Old' })
+    expect(rewrite.system).not.toContain('clarify')
+    expect(rewrite.user).toContain('Requested changes:\n<change>\nShorter\n</change>')
   })
 
   it('learns from what the person asked to change, without angle notes or repeats', () => {

@@ -53,6 +53,8 @@ export async function completeOnboarding(page: Page) {
 
 /** Desktop: the sidebar. Phone: Settings, then Profile (HPD-190, HPD-194). */
 export async function signOut(page: Page) {
+  // The signed-in screens load in their own files (HPD-212): wait for the menu before choosing a way out.
+  await expect(page.getByRole('navigation', { name: 'Main' }).filter({ visible: true })).toBeVisible()
   const visible = page.getByRole('button', { name: 'Sign out' }).filter({ visible: true })
   if (!(await visible.count())) {
     await page.getByRole('navigation', { name: 'Main' }).filter({ visible: true }).getByRole('link', { name: 'Settings' }).click()

@@ -107,6 +107,20 @@ test('capture shows only the box until there is text, then the actual counts and
   await expect(page.getByText(/left today/)).toHaveCount(0)
 })
 
+test('phone: the bottom menu steps aside while typing, so it never covers the text, and comes back after', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'The bottom menu is only on phones')
+  await start(page)
+  await page.goto('/dashboard/capture')
+  const menu = page.getByRole('navigation', { name: 'Main' })
+  await expect(menu).toBeVisible()
+  await page.locator('#idea').click()
+  await expect(menu).toBeHidden()
+  await page.locator('#idea').pressSequentially('Typing an idea')
+  await expect(menu).toBeHidden()
+  await page.locator('#idea').blur()
+  await expect(menu).toBeVisible()
+})
+
 test('first draft: no earlier versions; one angle rewrites once; then earlier versions appear', async ({ page }) => {
   const { fake } = await start(page)
   await page.goto('/dashboard/capture')

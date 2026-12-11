@@ -76,3 +76,27 @@ test('Questions from the How it works menu opens the panel on the landing page',
   await expect(page).toHaveURL(/\/#faq$/)
   await expect(page.getByRole('dialog', { name: 'You have a question for Hiba?' })).toBeVisible()
 })
+
+test('search details: each public page has one H1, its own description and canonical; not found is noindex (HPD-212)', async ({ page }) => {
+  const pages = [
+    { path: '/', description: /^Share a thought from your daily activity/ },
+    { path: '/how-it-works', description: /^Watch one real idea become a LinkedIn post\.$/ },
+    { path: '/terms', description: /^The terms for using Hiba\.$/ },
+    { path: '/privacy', description: /^How Hiba collects/ },
+  ]
+  for (const p of pages) {
+    await page.goto(p.path)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://www.hellohiba.app${p.path}`)
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1)
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', p.description)
+    await expect(page.locator('meta[name="robots"]')).toHaveCount(0)
+    // Headings never skip a level (an H4 straight after the H1, for example).
+    const levels = await page.locator('h1, h2, h3, h4, h5, h6').evaluateAll((els) => els.map((e) => Number(e.tagName[1])))
+    levels.forEach((l, i) => { if (i) expect(l - levels[i - 1]).toBeLessThanOrEqual(1) })
+    expect(await page.locator('img:not([alt])').count()).toBe(0)
+  }
+  await page.goto('/no-such-page')
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found.' })).toBeVisible()
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
+})
