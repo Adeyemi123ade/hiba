@@ -47,10 +47,11 @@ test('Settings opens over the page, one topic at a time, with back and close', a
   await expect(panel(page)).toHaveAccessibleName('Your voice')
   await expect(panel(page).getByRole('button', { name: /^Edit/ })).toHaveCount(0)
   await expect(panel(page).getByRole('link', { name: /Your profession/ })).toContainText('Engineer')
-  await panel(page).getByRole('link', { name: /Preferred name/ }).click()
-  await expect(page).toHaveURL(/settings=q-preferredName/)
-  await expect(panel(page)).toHaveAccessibleName('Preferred name')
-  await expect(panel(page).getByRole('textbox', { name: 'Preferred name' })).toHaveValue('Ada')
+  // No name question here: the name comes from sign-up and is changed in Profile (HPD-213).
+  await expect(panel(page).getByRole('link', { name: /Preferred name/ })).toHaveCount(0)
+  await panel(page).getByRole('link', { name: /Your profession/ }).click()
+  await expect(page).toHaveURL(/settings=q-craft/)
+  await expect(panel(page)).toHaveAccessibleName('Your profession')
 
   await panel(page).getByRole('button', { name: 'Cancel' }).click()
   await expect(panel(page)).toHaveAccessibleName('Your voice')

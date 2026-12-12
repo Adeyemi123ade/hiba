@@ -21,28 +21,34 @@ export async function completeOnboarding(page: Page) {
   if (await terms.isVisible()) await terms.check()
   await start.click()
   const review = page.getByRole('heading', { name: 'Check your answers' })
-  // "Step N of 12" in the header. Each pass waits for it to change, so a step is never read while the
-  // previous one is still on screen (slow machines showed the old step's buttons for a moment).
-  const stepNumber = page.getByRole('banner').locator('strong')
+  // Each pass waits for the question to change, so a step is never read while the previous one is
+  // still on screen. (There is no "Step N of 12" any more, HPD-213: the question heading is used.)
+  const question = page.locator('form').getByRole('heading', { level: 1 })
   for (let step = 0; step < 15; step++) {
     if (await review.isVisible()) break
     const form = page.locator('form')
-    await expect(form.getByRole('heading', { level: 1 })).toBeVisible()
-    const current = (await stepNumber.textContent())?.trim() ?? ''
+    await expect(question).toBeVisible()
+    const current = (await question.textContent())?.trim() ?? ''
     const skip = form.getByRole('button', { name: 'Skip for now' })
     if (await skip.isVisible()) {
       await skip.click()
     } else {
       const text = form.locator('input[type="text"], input:not([type]), textarea').first()
-      const choice = form.getByRole('group').getByRole('button', { pressed: false }).first()
-      if (await choice.isVisible().catch(() => false)) await choice.click()
-      else if (await text.isVisible().catch(() => false)) await text.fill('Jo')
+      // Every group on the screen gets one choice (the working preferences screen has several).
+      const groups = form.getByRole('group')
+      for (let g = 0; g < await groups.count(); g++) {
+        const group = groups.nth(g)
+        if (await group.getByRole('button', { pressed: true }).count()) continue
+        const choice = group.getByRole('button', { pressed: false }).first()
+        if (await choice.isVisible().catch(() => false)) await choice.click()
+      }
+      if (!(await groups.count()) && await text.isVisible().catch(() => false)) await text.fill('Jo')
       await form.getByRole('button', { name: /continue|review my answers/i }).click()
     }
-    // Wait until the next step (or the review screen) is showing.
+    // Wait until the next question (or the review screen) is showing.
     await expect(async () => {
       if (await review.isVisible()) return
-      expect((await stepNumber.textContent())?.trim()).not.toBe(current)
+      expect((await question.textContent())?.trim()).not.toBe(current)
     }).toPass({ timeout: 10_000 })
   }
   await page.getByRole('button', { name: 'Looks good, build my workspace' }).click()

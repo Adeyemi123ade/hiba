@@ -25,10 +25,11 @@ export const SETTINGS_PARENT: Record<string, string | null> = {
 
 /** One question per screen (q-<question id>), under the card list it is on. */
 export const QUESTION_PARENT: Record<string, string> = {
-  preferredName: 'voice', craft: 'voice', intro: 'voice', writingSample: 'voice',
+  craft: 'voice', intro: 'voice', writingSample: 'voice',
   goals: 'content', audience: 'content', tone: 'content', topics: 'content',
 }
-export const VOICE_QUESTIONS = ['preferredName', 'craft', 'intro', 'writingSample']
+// No name question: the name comes from sign-up and is changed in Profile (owner, 12 Dec 2026, HPD-213).
+export const VOICE_QUESTIONS = ['craft', 'intro', 'writingSample']
 export const CONTENT_QUESTIONS = ['goals', 'audience', 'tone', 'topics']
 
 /** Screens that moved in HPD-196, so earlier links still open the right place. */

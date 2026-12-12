@@ -1,5 +1,5 @@
 export type StepKind = 'text' | 'longtext' | 'multi' | 'single' | 'prefs'
-export type StepDisplay = 'chips' | 'cards' | 'icons' | 'platforms' | 'list'
+export type StepDisplay = 'chips' | 'grid' | 'cards' | 'icons' | 'platforms' | 'list'
 export type Answers = Record<string, string | string[]>
 
 export interface StepOption {
@@ -40,20 +40,34 @@ const ov = (value: string, label: string, icon?: string, description?: string): 
   value, label, icon, description,
 })
 
+// Asked on the "How should Hiba work for you?" screen (HPD-213), saved as their own answers.
+export const FREQUENCY_STEP: OnboardingStep = {
+    id: 'frequency', icon: 'calendar', kind: 'single', required: true, display: 'list',
+    title: 'How many times a week do you want to post?',
+    description: 'This helps me plan a content schedule you can actually stick to.',
+    label: 'Posts per week',
+    // 1 to 7 posts a week (owner, 5 Dec 2026, HPD-196). Earlier range answers are converted below.
+    options: [1, 2, 3, 4, 5, 6, 7].map((n) => ov(String(n), n === 1 ? '1 post a week' : `${n} posts a week`)),
+    tip: { title: 'Why this matters', text: 'A consistent posting rhythm helps build trust, visibility and engagement over time.' },
+  }
+export const APPROVAL_STEP: OnboardingStep = {
+    id: 'approval', icon: 'sliders', kind: 'single', required: true, display: 'list',
+    title: 'Who decides when a post goes out?',
+    description: 'You stay in control. You can change this any time in Settings.',
+    label: 'Final approval',
+    options: [ov('i-will-review-every-post', 'Review every post', 'user', 'Nothing is published until you approve it.'),
+      o('Publish automatically', 'shield', 'Approved posts go out on your schedule. Only works once LinkedIn is connected.')],
+    tip: { title: 'You are always in control', text: 'You can pause or change this whenever you like.' },
+  }
+
 // The whole journey is driven by this list. Add, remove or reorder steps here only.
 export const STEPS: OnboardingStep[] = [
   {
-    id: 'preferredName', icon: 'user', kind: 'text', required: true, maxLength: 60,
-    title: 'What should I call you?',
-    description: 'Tell me your preferred name. I will use it across your workspace.',
-    label: 'Preferred name', placeholder: 'Enter your name',
-    tip: { title: 'This helps me personalize your experience', text: 'and make every suggestion more relevant to you.' },
-  },
-  {
-    id: 'craft', icon: 'briefcase', kind: 'multi', required: true, maxSelect: 3, allowCustom: true,
+    id: 'craft', icon: 'briefcase', kind: 'multi', required: true, maxSelect: 3, allowCustom: true, display: 'grid',
     title: 'What do you do?',
-    description: 'Pick what fits you best (up to 3), or write your own.',
-    label: 'Your profession', customLabel: 'Or type your own, e.g. Brand Strategist',
+    // Owner, 12 Dec 2026 (HPD-213): the line under the question, the placeholder, and two or three columns.
+    description: 'What profession fits you best?',
+    label: 'Your profession', customLabel: 'Or type your own, e.g. Product Manager',
     options: [o('Product Manager', 'target'), o('Project Manager', 'sliders'), o('Product Designer', 'palette'),
       o('Software Engineer', 'zap'), o('Founder or CEO', 'rocket'), o('Marketer', 'megaphone'),
       o('Data or AI Specialist', 'sparkles'), o('Consultant or Coach', 'users'),
@@ -63,9 +77,9 @@ export const STEPS: OnboardingStep[] = [
   {
     id: 'intro', icon: 'message', kind: 'longtext', required: false, maxLength: 200,
     title: 'How do you usually introduce yourself?',
-    description: 'Share one or two sentences about what you do and the value you bring. You can refine this anytime.',
+    description: 'Share one or two sentences about what you do, who you help, and the value you bring. You can refine this anytime.',
     label: 'Your introduction',
-    placeholder: 'e.g. I help startups build products customers love by combining user insights with data-driven decisions.',
+    placeholder: 'I help startup founders build products customers love by combining real user insights with data-driven decisions that generate revenue for the business.',
     tip: { title: 'Tip', text: 'Focus on what you do, who you help, and the impact you create.' },
   },
   {
@@ -129,24 +143,8 @@ export const STEPS: OnboardingStep[] = [
     tip: { title: 'We keep your connections safe', text: 'Hiba only posts with your permission. You can remove any account anytime.' },
   },
   {
-    id: 'frequency', icon: 'calendar', kind: 'single', required: true, display: 'list',
-    title: 'How many times a week do you want to post?',
-    description: 'This helps me plan a content schedule you can actually stick to.',
-    label: 'Posts per week',
-    // 1 to 7 posts a week (owner, 5 Dec 2026, HPD-196). Earlier range answers are converted below.
-    options: [1, 2, 3, 4, 5, 6, 7].map((n) => ov(String(n), n === 1 ? '1 post a week' : `${n} posts a week`)),
-    tip: { title: 'Why this matters', text: 'A consistent posting rhythm helps build trust, visibility and engagement over time.' },
-  },
-  {
-    id: 'approval', icon: 'sliders', kind: 'single', required: true, display: 'list',
-    title: 'Who decides when a post goes out?',
-    description: 'You stay in control. You can change this any time in Settings.',
-    label: 'Final approval',
-    options: [ov('i-will-review-every-post', 'Review every post', 'user', 'Nothing is published until you approve it.'),
-      o('Publish automatically', 'shield', 'Approved posts go out on your schedule. Only works once LinkedIn is connected.')],
-    tip: { title: 'You are always in control', text: 'You can pause or change this whenever you like.' },
-  },
-  {
+    // One screen for what used to be three (owner, 12 Dec 2026, HPD-213): posts per week and who approves
+    // (still saved as their own answers, frequency and approval), then days, time and the two switches.
     id: 'workingPrefs', icon: 'clock', kind: 'prefs', required: true,
     title: 'How should Hiba work for you?',
     description: 'Choose how much Hiba does on its own, and when you like your posts to go out.',
@@ -293,7 +291,7 @@ export function normalizeAnswers(saved: Answers): Answers {
   // Earlier "how often" ranges become posts per week (HPD-196).
   const perWeek = postsPerWeek(out.frequency)
   if (perWeek) out.frequency = String(perWeek)
-  for (const step of STEPS) {
+  for (const step of [...STEPS, FREQUENCY_STEP, APPROVAL_STEP]) {
     const v = out[step.id]
     if (v === undefined) continue
     if (step.kind === 'single' && !step.options?.some((o) => o.value === v)) delete out[step.id]
@@ -304,6 +302,23 @@ export function normalizeAnswers(saved: Answers): Answers {
     }
   }
   return out
+}
+
+/** The "How should Hiba work for you?" screen also asks posts per week and who approves (HPD-213). */
+export const PREFS_ALSO = [FREQUENCY_STEP, APPROVAL_STEP]
+
+/** Whether a screen still needs an answer. The working preferences screen needs all three of its answers. */
+export function isStepDone(step: OnboardingStep, answers: Answers): boolean {
+  if (step.kind === 'prefs') return isAnswered(answers[step.id]) && PREFS_ALSO.every((s) => isAnswered(answers[s.id]))
+  return isAnswered(answers[step.id])
+}
+
+/** Review screen line for the working preferences screen: posts per week and approval first. */
+export function prefsSummary(answers: Answers): string {
+  return [
+    ...PREFS_ALSO.map((s) => isAnswered(answers[s.id]) ? formatAnswer(s, answers[s.id]) : `${s.label}: not answered`),
+    formatAnswer(STEPS.find((s) => s.kind === 'prefs')!, answers.workingPrefs),
+  ].join(' · ')
 }
 
 export function isAnswered(value: string | string[] | undefined): boolean {

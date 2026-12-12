@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import {
-  ArrowLeft, ArrowRight, BadgeCheck, Check, Link2, Loader2, Pencil, Settings, ShieldCheck, Sparkles, Target, FileText, Heart,
+  ArrowLeft, ArrowRight, BadgeCheck, Check, ChevronRight, Link2, Loader2, Settings, ShieldCheck, Sparkles, Target, FileText, Heart,
 } from 'lucide-react'
 import clsx from 'clsx'
 import { useSession } from '@/features/auth/use-session'
@@ -15,7 +15,8 @@ import { StepInput } from '@/features/onboarding/components/step-input'
 import { ICONS } from '@/features/onboarding/icons'
 import { HibaLogo } from '@/components/brand/hiba-logo'
 import {
-  STEPS, defaultPrefs, formatAnswer, isAnswered, normalizeAnswers, sanitizeText, validateStep, writePrefs, type Answers,
+  PREFS_ALSO, STEPS, defaultPrefs, formatAnswer, isAnswered, isStepDone, normalizeAnswers, prefsSummary, sanitizeText, validateStep, writePrefs,
+  type Answers,
 } from '@/features/onboarding/steps'
 
 type Phase = 'welcome' | 'steps' | 'summary' | 'building' | 'done'
@@ -70,26 +71,19 @@ export function OnboardingPage() {
         /* storage unavailable: nothing to restore */
       }
     }
-    if (Object.keys(saved).length === 0) {
-      // New account: start "What should I call you?" with the first name given at sign-up.
-      // The person can still change it. (Email sign-up sends first_name, Google sends given_name.)
-      const meta = session?.user.user_metadata as Record<string, unknown> | undefined
-      const given = [profile.preferred_name, meta?.first_name, meta?.given_name]
-        .find((v): v is string => typeof v === 'string' && v.trim().length > 0)
-      if (given) setAnswers({ preferredName: given.trim().slice(0, 60) })
-      return
-    }
+    // New account: nothing to restore. The name comes from sign-up or Google (owner, 12 Dec 2026, HPD-213).
+    if (Object.keys(saved).length === 0) return
     saved = normalizeAnswers(saved)
     setAnswers(saved)
     // Resume at the next unanswered required question, or at the summary when all are done.
-    const firstOpen = STEPS.findIndex((s) => s.required && !isAnswered(saved[s.id]))
+    const firstOpen = STEPS.findIndex((s) => s.required && !isStepDone(s, saved))
     if (firstOpen === -1) {
       setPhase('summary')
       return
     }
     setIndex(firstOpen)
     setPhase('steps')
-  }, [profile, resumed, draftKey, session])
+  }, [profile, resumed, draftKey])
 
   // Keep unsaved answers on this device so an expired session never costs the user their work.
   useEffect(() => {
@@ -205,6 +199,7 @@ export function OnboardingPage() {
           ? raw.map((v) => sanitizeText(v, false)).filter(Boolean)
           : raw
     const problem = validateStep(step, clean)
+      ?? (step.kind === 'prefs' ? PREFS_ALSO.map((s) => validateStep(s, answers[s.id])).find(Boolean) ?? null : null)
     if (problem) return setError(problem)
 
     const merged: Answers = { ...answers }
@@ -256,7 +251,7 @@ export function OnboardingPage() {
   }
 
   function finishFromSummary() {
-    const missing = STEPS.findIndex((s) => s.required && !isAnswered(answers[s.id]))
+    const missing = STEPS.findIndex((s) => s.required && !isStepDone(s, answers))
     if (missing !== -1) {
       editFromSummary(missing)
       setError('Please answer this question before you finish.')
@@ -278,40 +273,23 @@ export function OnboardingPage() {
     else setIndex(index - 1)
   }
 
-  const logo = (
-    <div className="flex items-center gap-2">
-      <HibaLogo className="!h-6" />
-    </div>
-  )
+  // Every onboarding screen is its own card with the Hiba logo inside, top left (owner, 12 Dec 2026, HPD-213).
+  const card = 'rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm sm:p-7'
+  const logo = <HibaLogo className="!h-6" />
+  // One smooth bar: shows progress without counting the screens left (owner, 12 Dec 2026, HPD-213).
+  const progress = Math.round(((index + 1) / STEPS.length) * 100)
 
   return (
     <div className="min-h-screen bg-[var(--color-bg-cream)] pb-10">
       <title>Set up Hiba</title>
       <meta name="robots" content="noindex" />
 
-      <header className="mx-auto flex max-w-xl items-center justify-between px-4 pt-5">
-        {logo}
-        <div className="flex items-center gap-4 text-sm">
-          {phase === 'steps' && (
-            <span className="text-[var(--color-ink)]">
-              Step <strong className="text-[var(--color-primary-dark)]">{index + 1}</strong> of {STEPS.length}
-            </span>
-          )}
-          {(phase === 'welcome' || phase === 'steps') && (
-            <button type="button" className="text-[var(--color-text-secondary)] hover:underline"
-              onClick={async () => { await signOutUser(); navigate('/auth', { replace: true }) }}>
-              Sign out
-            </button>
-          )}
-        </div>
-      </header>
-
       {phase === 'steps' && (
-        <div role="progressbar" aria-valuemin={0} aria-valuemax={STEPS.length} aria-valuenow={index + 1}
-          aria-label="Onboarding progress" className="mx-auto mt-4 flex max-w-xl gap-1.5 px-4">
-          {STEPS.map((s, i) => (
-            <span key={s.id} className={clsx('h-1.5 flex-1 rounded-full', i <= index ? 'bg-[var(--color-primary)]' : 'bg-[var(--color-border)]')} />
-          ))}
+        <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress}
+          aria-label="Onboarding progress" className="mx-auto max-w-xl px-4 pt-5">
+          <div className="h-1.5 overflow-hidden rounded-full bg-[var(--color-border)]">
+            <div className="h-full rounded-full bg-[var(--color-primary)] transition-[width] duration-500" style={{ width: `${progress}%` }} />
+          </div>
         </div>
       )}
 
@@ -330,9 +308,16 @@ export function OnboardingPage() {
         </div>
       )}
 
-      <main className="mx-auto max-w-xl px-4 pt-8">
+      <main className="mx-auto max-w-xl px-4 pt-5">
         {phase === 'welcome' && (
-          <section className="flex flex-col gap-5 text-center sm:text-left">
+          <section className={clsx(card, 'flex flex-col gap-5')}>
+            <div className="flex items-center justify-between">
+              {logo}
+              <button type="button" className="text-sm text-[var(--color-text-secondary)] hover:underline"
+                onClick={async () => { await signOutUser(); navigate('/auth', { replace: true }) }}>
+                Sign out
+              </button>
+            </div>
             {/* Brand Identity Manager positioning (owner, 5 Dec 2026, HPD-198); a calmer heading size. */}
             <h1 className="text-2xl font-bold leading-snug text-[var(--color-ink)] sm:text-[28px]">
               Meet Hiba, your AI <span className="text-[var(--color-primary-dark)]">Brand Identity Manager.</span>
@@ -365,9 +350,9 @@ export function OnboardingPage() {
         )}
 
         {phase === 'steps' && (
-          <form onSubmit={(e) => { e.preventDefault(); void next() }}
-            className="rounded-[var(--radius-xl)] sm:border sm:border-[var(--color-border)] sm:bg-[var(--color-surface)] sm:p-7">
-            <div className="flex flex-col items-center text-center">
+          <form onSubmit={(e) => { e.preventDefault(); void next() }} className={card}>
+            {logo}
+            <div className="mt-3 flex flex-col items-center text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]">
                 <StepIcon size={24} aria-hidden="true" />
               </span>
@@ -380,6 +365,7 @@ export function OnboardingPage() {
             </p>
             <StepInput key={step.id} step={step} value={value}
               onChange={(v) => { setError(null); setAnswers({ ...answers, [step.id]: v }) }}
+              answers={answers} onAnswers={(change) => { setError(null); setAnswers({ ...answers, ...change }) }}
               onSubmit={() => void next()} />
 
             <div className="mt-5 flex items-start gap-3 rounded-[var(--radius-lg)] bg-[var(--color-bg-light-green)] p-3.5">
@@ -420,31 +406,39 @@ export function OnboardingPage() {
         )}
 
         {phase === 'summary' && (
-          <section className="rounded-[var(--radius-xl)] sm:border sm:border-[var(--color-border)] sm:bg-[var(--color-surface)] sm:p-8">
-            <div className="flex flex-col items-center text-center">
+          <section className={card}>
+            {logo}
+            <div className="mt-3 flex flex-col items-center text-center">
               <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]"><BadgeCheck size={30} aria-hidden="true" /></span>
               <h1 className="mt-4 text-xl font-bold text-[var(--color-ink)] sm:text-2xl">Check your answers</h1>
               <p className="mt-2 text-sm text-[var(--color-text-secondary)]">This is how Hiba will write and plan for you. Change anything before you finish.</p>
             </div>
-            <dl className="mt-6 divide-y divide-[var(--color-border)]">
-              {STEPS.map((s, i) => (
-                <div key={s.id} className="flex items-start justify-between gap-3 py-3">
-                  <div className="min-w-0">
-                    <dt className="text-sm font-semibold text-[var(--color-ink)]">{s.label}</dt>
-                    <dd className={clsx('mt-0.5 break-words text-sm', isAnswered(answers[s.id]) || s.kind === 'prefs'
-                      ? 'text-[var(--color-text-secondary)]' : s.required ? 'text-[var(--color-error)]' : 'italic text-[var(--color-text-secondary)]')}>
-                      {s.kind === 'longtext' && typeof answers[s.id] === 'string' && (answers[s.id] as string).length > 160
-                        ? `${(answers[s.id] as string).slice(0, 157)}...`
-                        : formatAnswer(s, answers[s.id])}
-                    </dd>
-                  </div>
-                  <button type="button" onClick={() => editFromSummary(i)} aria-label={`Edit ${s.label}`}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-sm font-medium text-[var(--color-primary-dark)] hover:bg-[var(--color-bg-light-green)]">
-                    <Pencil size={14} aria-hidden="true" />Edit
-                  </button>
-                </div>
-              ))}
-            </dl>
+            {/* The agreed arrow (as on the Settings cards, HPD-194) instead of "Edit": the whole row opens that screen. */}
+            <ul className="mt-6 divide-y divide-[var(--color-border)]">
+              {STEPS.map((s, i) => {
+                const done = s.kind === 'prefs' ? isStepDone(s, answers) : isAnswered(answers[s.id])
+                const text = s.kind === 'prefs' ? prefsSummary(answers)
+                  : s.kind === 'longtext' && typeof answers[s.id] === 'string' && (answers[s.id] as string).length > 160
+                    ? `${(answers[s.id] as string).slice(0, 157)}...`
+                    : formatAnswer(s, answers[s.id])
+                return (
+                  <li key={s.id}>
+                    <button type="button" onClick={() => editFromSummary(i)} aria-label={`Change ${s.label}`}
+                      className="group flex w-full items-center justify-between gap-3 rounded-[var(--radius-sm)] py-3 text-left hover:bg-[var(--color-bg-light-green)]">
+                      <span className="min-w-0">
+                        <span className="block text-sm font-semibold text-[var(--color-ink)]">{s.label}</span>
+                        <span className={clsx('mt-0.5 block break-words text-sm', done || s.kind === 'prefs'
+                          ? 'text-[var(--color-text-secondary)]' : s.required ? 'text-[var(--color-error)]' : 'italic text-[var(--color-text-secondary)]')}>
+                          {text}
+                        </span>
+                      </span>
+                      <ChevronRight size={20} aria-hidden="true"
+                        className="shrink-0 text-[var(--color-text-secondary)] transition-transform group-hover:translate-x-0.5" />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
             {error && <p role="alert" className="mt-4 text-sm text-[var(--color-error)]">{error}</p>}
             <div className="mt-6 flex items-center gap-3">
               <button type="button" className={outlineBtn} onClick={() => editFromSummary(STEPS.length - 1)}>
@@ -458,8 +452,9 @@ export function OnboardingPage() {
         )}
 
         {phase === 'building' && (
-          <section className="rounded-[var(--radius-xl)] sm:border sm:border-[var(--color-border)] sm:bg-[var(--color-surface)] sm:p-8">
-            <div className="flex flex-col items-center text-center">
+          <section className={card}>
+            {logo}
+            <div className="mt-3 flex flex-col items-center text-center">
               <span className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]"><Sparkles size={30} aria-hidden="true" /></span>
               <h1 className="mt-4 text-xl font-bold text-[var(--color-ink)] sm:text-2xl">Building your workspace</h1>
               <p className="mt-2 text-sm text-[var(--color-text-secondary)]">This will not take long. We are setting things up so Hiba can start working for you.</p>
@@ -489,7 +484,8 @@ export function OnboardingPage() {
         )}
 
         {phase === 'done' && (
-          <section className="flex flex-col items-center gap-5 rounded-[var(--radius-xl)] py-6 text-center sm:border sm:border-[var(--color-border)] sm:bg-[var(--color-surface)] sm:p-10">
+          <section className={clsx(card, 'flex flex-col items-center gap-5 text-center')}>
+            <span className="self-start">{logo}</span>
             <span className="flex h-24 w-24 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary-dark)]"><BadgeCheck size={52} aria-hidden="true" /></span>
             <h1 className="text-2xl font-bold text-[var(--color-ink)] sm:text-[28px]">Everything is ready.</h1>
             <p className="max-w-sm text-[var(--color-text-secondary)]">
