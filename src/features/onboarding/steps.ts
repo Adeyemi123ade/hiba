@@ -77,7 +77,7 @@ export const STEPS: OnboardingStep[] = [
   {
     id: 'intro', icon: 'message', kind: 'longtext', required: false, maxLength: 200,
     title: 'How do you usually introduce yourself?',
-    description: 'Share one or two sentences about what you do, who you help, and the value you bring. You can refine this anytime.',
+    description: 'Share one or two sentences about what you do, who you help, how you help them, and the value you bring. You can refine this anytime.',
     label: 'Your introduction',
     placeholder: 'I help startup founders build products customers love by combining real user insights with data-driven decisions that generate revenue for the business.',
     tip: { title: 'Tip', text: 'Focus on what you do, who you help, and the impact you create.' },
