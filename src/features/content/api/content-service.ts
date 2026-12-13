@@ -283,6 +283,18 @@ export async function generateDrafts(
   return data.posts ?? []
 }
 
+/**
+ * Publish automatically (HPD-215): new drafts written with the owner's quality process. `auto` is
+ * true only when the server ran it (its saved setting is automatic and it is up to date); `hold`
+ * is the reason the AI held the LinkedIn post for the person ('' = ready to schedule).
+ */
+export async function generateAutoDrafts(ideaId: string, platforms: Platform[]): Promise<{ posts: Post[]; auto: boolean; hold: string }> {
+  const body: Record<string, unknown> = { ideaId, auto: true }
+  if (platforms.length) body.platforms = PLATFORMS.map((p) => p.id).filter((id) => platforms.includes(id))
+  const data = await invokeDrafting<{ posts?: Post[]; auto?: boolean; hold?: string }>(body)
+  return { posts: data.posts ?? [], auto: data.auto === true, hold: typeof data.hold === 'string' ? data.hold.trim() : '' }
+}
+
 export async function fetchIdea(ideaId: string): Promise<IdeaWithPosts> {
   const { data, error } = await supabase
     .from('ideas')

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  parseClarify, parseComments, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  AUTO_QUALITY, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -365,5 +365,35 @@ describe('follow-up comments', () => {
     expect(parseOneComment('{"comment":"From JSON."}')).toBe('From JSON.')
     expect(parseOneComment('{"comments":["First of a list."]}')).toBe('First of a list.')
     expect(parseOneComment('{"comment":""}')).toBeNull()
+  })
+})
+
+describe('publish automatically: the quality process (HPD-215)', () => {
+  const profile = { onboarding: { approval: 'publish-automatically' } }
+
+  it('new automatic drafts get the quality process and a "hold" field; nothing else does', () => {
+    const auto = buildPrompt(profile, 'My idea', undefined, undefined, undefined, ['linkedin'], [], true)
+    expect(auto.system).toContain(AUTO_QUALITY)
+    expect(auto.system).toContain('{"linkedin":"The complete final LinkedIn draft.","hold":""}')
+    const plain = buildPrompt(profile, 'My idea', undefined, undefined, undefined, ['linkedin'], [])
+    expect(plain.system).not.toContain('AUTOMATIC PUBLISHING QUALITY PROCESS')
+    expect(plain.system).not.toContain('"hold"')
+    // A rewrite is never the automatic first draft.
+    const rewrite = buildPrompt(profile, 'My idea', { platform: 'linkedin', guidance: 'shorter', current: 'Old' }, undefined, undefined, ['linkedin'], [], true)
+    expect(rewrite.system).not.toContain('AUTOMATIC PUBLISHING QUALITY PROCESS')
+  })
+
+  it('the owner\'s steps are thought through, and the answer is ONE post', () => {
+    for (const step of ['five possible openings', 'lose interest', 'genuine, defensible view', 'three biggest doubts', 'Grade 5', 'Never manufacture statistics', 'Final check']) {
+      expect(AUTO_QUALITY).toContain(step)
+    }
+    expect(AUTO_QUALITY).toContain('Do not write the steps, the alternatives or your notes in the answer. The answer is one finished post.')
+  })
+
+  it('reads the hold reason, and treats anything missing or unreadable as "go ahead"', () => {
+    expect(parseHold('{"linkedin":"Post","hold":"Check the 40% figure."}')).toBe('Check the 40% figure.')
+    expect(parseHold('{"linkedin":"Post","hold":""}')).toBe('')
+    expect(parseHold('{"linkedin":"Post"}')).toBe('')
+    expect(parseHold('not json')).toBe('')
   })
 })

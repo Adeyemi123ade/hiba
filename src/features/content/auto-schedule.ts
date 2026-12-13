@@ -70,5 +70,21 @@ export function nextPostingSlot({ now, postingTime, timeZone, busy, days }: {
   return null
 }
 
+/**
+ * HPD-215: the next posting slots in order, one per free preferred day, for the database to claim
+ * the first one still free (schedule_post_auto). A day another device takes meanwhile is skipped there.
+ */
+export function candidateSlots(args: Parameters<typeof nextPostingSlot>[0], count = 30): Date[] {
+  const out: Date[] = []
+  const busy = [...args.busy]
+  for (let i = 0; i < count; i++) {
+    const slot = nextPostingSlot({ ...args, busy })
+    if (!slot) break
+    out.push(slot)
+    busy.push(slot)
+  }
+  return out
+}
+
 /** The saved Final approval answer that turns this on. */
 export const AUTO_PUBLISH = 'publish-automatically'

@@ -56,7 +56,7 @@ export const APPROVAL_STEP: OnboardingStep = {
     description: 'You stay in control. You can change this any time in Settings.',
     label: 'Final approval',
     options: [ov('i-will-review-every-post', 'Review every post', 'user', 'Nothing is published until you approve it.'),
-      o('Publish automatically', 'shield', 'Approved posts go out on your schedule. Only works once LinkedIn is connected.')],
+      o('Publish automatically', 'shield', 'Hiba writes and schedules each post for you, with no approval step. Only works once LinkedIn is connected.')],
     tip: { title: 'You are always in control', text: 'You can pause or change this whenever you like.' },
   }
 
