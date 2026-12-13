@@ -78,7 +78,7 @@ export function RegisterForm({ initialEmail = '', onRegistered, onAcceptedChange
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit} className="flex w-full flex-col gap-2.5">
+    <form noValidate onSubmit={handleSubmit} className="flex w-full flex-col gap-2">
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col gap-1">
           <label htmlFor="first-name" className={authLabel}>First name</label>

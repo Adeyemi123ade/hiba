@@ -65,7 +65,8 @@ export function NameSettings() {
     setSaving(true)
     setSaveError(null)
     const { error } = await supabase.from('profiles')
-      .update({ first_name: cleanName(first), last_name: cleanName(last) }).eq('id', userId as string)
+      // The first name is also the name Hiba calls you across the app (owner, 12 Dec 2026, HPD-213).
+      .update({ first_name: cleanName(first), last_name: cleanName(last), preferred_name: cleanName(first) }).eq('id', userId as string)
     setSaving(false)
     if (error) {
       if (error.code === 'PGRST301' || /jwt/i.test(error.message)) setExpired(true)
@@ -73,6 +74,8 @@ export function NameSettings() {
       return
     }
     await queryClient.invalidateQueries({ queryKey: ['profile-names', userId] })
+    // Home greets you by this name, so refresh it too.
+    await queryClient.invalidateQueries({ queryKey: ['profile', userId] })
     setEditing(false)
     showSuccess('Name saved.')
   }

@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react'
-import { Check, ClipboardPaste, Loader2, Lock, Mic, Plus, Square, X } from 'lucide-react'
+import { Check, ClipboardPaste, Loader2, Lock, Mic, Plus, X } from 'lucide-react'
 import clsx from 'clsx'
 import {
-  CUSTOM_MAX, DAYS, DAY_NAMES, labelFor, readPrefs, sanitizeText, writePrefs,
-  type Day, type OnboardingStep, type StepOption, type WorkingPrefs,
+  APPROVAL_STEP, CUSTOM_MAX, DAYS, DAY_NAMES, FREQUENCY_STEP, labelFor, readPrefs, sanitizeText, writePrefs,
+  type Answers, type Day, type OnboardingStep, type StepOption, type WorkingPrefs,
 } from '@/features/onboarding/steps'
 import { useSpeechInput } from '@/features/onboarding/use-speech-input'
+import { RecordingPanel } from '@/features/voice/recording-panel'
 import { ICONS } from '@/features/onboarding/icons'
 import { PlatformLogo } from '@/components/ui/platform-logo'
 import type { LogoName } from '@/components/ui/platform-logo'
@@ -16,11 +17,14 @@ interface StepInputProps {
   value: string | string[]
   onChange: (value: string | string[]) => void
   onSubmit: () => void
+  /** The working preferences screen also sets posts per week and approval (HPD-213). */
+  answers?: Answers
+  onAnswers?: (change: Answers) => void
 }
 
-export function StepInput({ step, value, onChange, onSubmit }: StepInputProps) {
+export function StepInput({ step, value, onChange, onSubmit, answers = {}, onAnswers }: StepInputProps) {
   if (step.kind === 'prefs') {
-    return <PrefsEditor value={value} onChange={onChange} />
+    return <PrefsEditor value={value} onChange={onChange} answers={answers} onAnswers={onAnswers ?? (() => {})} />
   }
   if (step.kind === 'multi' || step.kind === 'single') {
     return <ChipPicker step={step} value={value} onChange={onChange} />
@@ -33,7 +37,7 @@ export function StepInput({ step, value, onChange, onSubmit }: StepInputProps) {
 const clearBtn =
   'inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-1 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-soft-green)] hover:text-[var(--color-text-primary)]'
 
-function ChipPicker({ step, value, onChange }: Omit<StepInputProps, 'onSubmit'>) {
+function ChipPicker({ step, value, onChange }: Pick<StepInputProps, 'step' | 'value' | 'onChange'>) {
   const selected = Array.isArray(value) ? value : value ? [value] : []
   const [draft, setDraft] = useState('')
   const [message, setMessage] = useState<string | null>(null)
@@ -143,6 +147,9 @@ function groupClass(display: OnboardingStep['display']) {
       return 'grid grid-cols-2 gap-3 sm:grid-cols-3'
     case 'icons':
       return 'grid grid-cols-2 gap-3 sm:grid-cols-3'
+    // Professions side by side, two or three to a row (owner, 12 Dec 2026, HPD-213).
+    case 'grid':
+      return 'grid grid-cols-2 gap-2 sm:grid-cols-3'
     case 'platforms':
     case 'list':
       return 'flex flex-col gap-3'
@@ -212,7 +219,8 @@ function OptionButton({ step, option, on, onClick }: { step: OnboardingStep; opt
   }
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={clsx(base, state, 'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium text-[var(--color-ink)]')}>
+      className={clsx(base, state, 'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium text-[var(--color-ink)]',
+        step.display === 'grid' && 'w-full px-3')}>
       {on ? <Check size={16} aria-hidden="true" className="text-[var(--color-primary)]" /> : Icon ? <Icon size={16} aria-hidden="true" className="text-[var(--color-text-secondary)]" /> : null}
       {option.label}
     </button>
@@ -255,54 +263,34 @@ function TextEntry({ step, value, onChange, onSubmit }: Omit<StepInputProps, 'va
     <div>
       <div className="flex items-center gap-3 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-bg-cream)] px-4 py-2">
         {step.kind === 'longtext' ? (
-          <textarea {...common} rows={4} onChange={(e) => onChange(e.target.value)}
+          <textarea {...common} rows={3} onChange={(e) => onChange(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) onSubmit() }} />
         ) : (
           <input {...common} type="text" autoComplete="off" onChange={(e) => onChange(e.target.value)} />
         )}
         <div className="flex shrink-0 items-center gap-2">
-          {speech.supported && (
+          {speech.supported && !speech.listening && (
             <button
               type="button"
-              onClick={speech.toggle}
+              onClick={() => void speech.start()}
               disabled={speech.transcribing}
-              aria-pressed={speech.listening}
-              aria-label={speech.listening ? 'Stop recording' : 'Speak your answer'}
-              className={clsx(
-                'flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] text-white',
-                speech.listening ? 'animate-pulse bg-red-500 hover:bg-red-600' : 'bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)]',
-                'disabled:opacity-60',
-              )}
+              aria-label="Speak your answer"
+              className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-dark)] disabled:opacity-60"
             >
-              {speech.transcribing ? <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-                : speech.listening ? <Square size={16} aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
+              {speech.transcribing ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : <Mic size={18} aria-hidden="true" />}
             </button>
           )}
           <button type="button" onClick={paste} aria-label="Paste from clipboard"
-            className="flex h-10 w-10 items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-soft-green)]">
+            className="flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-soft-green)]">
             <ClipboardPaste size={18} aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      {speech.transcribing && (
-        <p role="status" className="mt-3 flex items-center gap-2 rounded-[var(--radius-lg)] bg-[var(--color-primary-soft)] px-4 py-3 text-sm text-[var(--color-primary-dark)]">
-          <Loader2 size={16} className="animate-spin" aria-hidden="true" /> Turning your voice into text... You can check and edit it after.
-        </p>
-      )}
-      {speech.listening && (
-        <div role="status" className="mt-3 flex items-center gap-3 rounded-[var(--radius-lg)] bg-[var(--color-primary-soft)] px-4 py-3 text-sm text-[var(--color-primary-dark)]">
-          <span className="relative flex h-3 w-3 shrink-0">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400 opacity-75" />
-            <span className="relative inline-flex h-3 w-3 rounded-full bg-red-500" />
-          </span>
-          <span className="flex h-4 shrink-0 items-end gap-0.5" aria-hidden="true">
-            {[0, 150, 300, 450].map((delay, i) => (
-              <span key={delay} className="w-1 animate-pulse rounded bg-[var(--color-primary)]"
-                style={{ height: `${[60, 100, 75, 90][i]}%`, animationDelay: `${delay}ms` }} />
-            ))}
-          </span>
-          <span className="min-w-0 break-words">{speech.interim || 'Listening... speak now, tap the red button to stop'}</span>
+      {/* The same recorder as Capture (owner, 12 Dec 2026, HPD-213): X throws the recording away unheard, Pause, Stop. */}
+      {(speech.listening || speech.transcribing) && (
+        <div className="mt-2 rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)]">
+          <RecordingPanel speech={speech} />
         </div>
       )}
       {(speech.error || pasteError) && (
@@ -324,7 +312,7 @@ function TextEntry({ step, value, onChange, onSubmit }: Omit<StepInputProps, 'va
         <span className="ml-auto flex items-center gap-2">
           {step.maxLength && <span className="tabular-nums">{value.length}/{step.maxLength}</span>}
           {value.length > 0 && (
-            <button type="button" onClick={() => { speech.stop(); onChange('') }} className={clearBtn}>
+            <button type="button" onClick={() => { speech.cancel(); onChange('') }} className={clearBtn}>
               <X size={14} aria-hidden="true" />Clear
             </button>
           )}
@@ -384,24 +372,64 @@ export function DayPicker({ days, onChange, id = 'pref-days' }: { days: Day[]; o
   )
 }
 
-/** HPD-37: automatic drafts, suggested times, and the creator's preferred posting days and time. */
-function PrefsEditor({ value, onChange }: { value: string | string[]; onChange: (value: string[]) => void }) {
+/**
+ * HPD-37 and HPD-213: one screen for posts per week, who approves, the preferred days and time, and the
+ * two switches. Posts per week and approval are saved as their own answers, as before.
+ */
+function PrefsEditor({ value, onChange, answers, onAnswers }: {
+  value: string | string[]; onChange: (value: string[]) => void; answers: Answers; onAnswers: (change: Answers) => void
+}) {
   const prefs = readPrefs(Array.isArray(value) ? value : undefined)
   const set = (change: Partial<WorkingPrefs>) => onChange(writePrefs({ ...prefs, ...change }))
+  const perWeek = typeof answers.frequency === 'string' ? answers.frequency : ''
+  const approval = typeof answers.approval === 'string' ? answers.approval : ''
+  const box = 'rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3'
 
   return (
     <div className="flex flex-col gap-3">
-      <Switch id="pref-auto-draft" label="Create drafts automatically" checked={prefs.autoDraft}
-        hint="When you capture an idea, Hiba starts writing drafts straight away."
-        onChange={(on) => set({ autoDraft: on })} />
-      <Switch id="pref-best-times" label="Suggest the best times to post" checked={prefs.bestTimes}
-        hint="Hiba recommends posting times. You always pick the final time."
-        onChange={(on) => set({ bestTimes: on })} />
-      <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+      <div className={box}>
+        <span id="pref-per-week" className="block text-sm font-semibold text-[var(--color-ink)]">{FREQUENCY_STEP.title}</span>
+        <div role="group" aria-labelledby="pref-per-week" className="mt-2 grid grid-cols-7 gap-1.5">
+          {FREQUENCY_STEP.options!.map((o) => {
+            const on = perWeek === o.value
+            return (
+              <button key={o.value} type="button" aria-pressed={on} aria-label={o.label} onClick={() => onAnswers({ frequency: o.value })}
+                className={clsx('h-9 rounded-full border text-sm font-semibold transition-colors',
+                  on ? 'border-[var(--color-primary-dark)] bg-[var(--color-primary-dark)] text-white'
+                    : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:border-[var(--color-primary-light)]')}>
+                {o.value}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className={box}>
+        <span id="pref-approval" className="block text-sm font-semibold text-[var(--color-ink)]">{APPROVAL_STEP.title}</span>
+        <div role="group" aria-labelledby="pref-approval" className="mt-2 grid gap-2 sm:grid-cols-2">
+          {APPROVAL_STEP.options!.map((o) => {
+            const on = approval === o.value
+            return (
+              <button key={o.value} type="button" aria-pressed={on} onClick={() => onAnswers({ approval: o.value })}
+                className={clsx('flex items-start gap-2 rounded-[var(--radius-md)] border px-3 py-2 text-left transition-colors',
+                  on ? 'border-[var(--color-primary)] bg-[var(--color-bg-light-green)]' : 'border-[var(--color-border)] hover:border-[var(--color-primary-light)]')}>
+                <span className={clsx('mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+                  on ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white' : 'border-[var(--color-border)]')}>
+                  {on && <Check size={10} aria-hidden="true" />}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-[var(--color-ink)]">{o.label}</span>
+                  <span className="block text-xs text-[var(--color-text-secondary)]">{o.description}</span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className={box}>
         <span id="pref-days" className="block text-sm font-semibold text-[var(--color-ink)]">Your preferred posting days</span>
         <DayPicker days={prefs.postingDays} onChange={(postingDays) => set({ postingDays })} />
       </div>
-      <div className="rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+      <div className={box}>
         <label htmlFor="pref-time" className="block text-sm font-semibold text-[var(--color-ink)]">
           Your preferred posting time
         </label>
@@ -416,9 +444,15 @@ function PrefsEditor({ value, onChange }: { value: string | string[]; onChange: 
           value={prefs.postingTime}
           aria-describedby="pref-time-hint"
           onChange={(e) => set({ postingTime: e.target.value })}
-          className="mt-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-cream)] px-3 py-2 text-lg text-[var(--color-text-primary)]"
+          className="mt-2 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-bg-cream)] px-3 py-1.5 text-base text-[var(--color-text-primary)]"
         />
       </div>
+      <Switch id="pref-auto-draft" label="Create drafts automatically" checked={prefs.autoDraft}
+        hint="When you capture an idea, Hiba starts writing drafts straight away."
+        onChange={(on) => set({ autoDraft: on })} />
+      <Switch id="pref-best-times" label="Suggest the best times to post" checked={prefs.bestTimes}
+        hint="Hiba recommends posting times. You always pick the final time."
+        onChange={(on) => set({ bestTimes: on })} />
     </div>
   )
 }

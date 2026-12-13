@@ -165,3 +165,33 @@ test('Remove recording throws the waiting recording away for good (HPD-197)', as
   await expect(page.getByRole('button', { name: 'Talk instead of typing' })).toBeVisible()
   await expect(page.getByText('You have a recording that was not turned into text yet.')).toHaveCount(0)
 })
+
+test('onboarding: the same recorder as Capture, X throws it away unheard, Stop writes it down (HPD-213)', async ({ page }) => {
+  const { fake, db } = await start(page, ['I help founders ship products people love.'])
+  Object.assign(db.profiles[0], { onboarding_completed: false, terms_accepted_at: new Date().toISOString() })
+  await page.goto('/onboarding')
+  await page.getByRole('button', { name: /build your profile/i }).click()
+  await page.locator('form').getByRole('group').getByRole('button').first().click()
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByRole('heading', { name: 'How do you usually introduce yourself?' })).toBeVisible()
+  const box = page.getByRole('textbox', { name: 'Your introduction' })
+
+  // Started by mistake: the X stops it and nothing is sent or written.
+  await page.getByRole('button', { name: 'Speak your answer' }).click()
+  await expect(page.getByText(/^Recording \d:\d\d$/)).toBeVisible()
+  await page.waitForTimeout(1200)
+  await page.getByRole('button', { name: 'Cancel recording' }).click()
+  await expect(page.getByText(/^Recording \d:\d\d$/)).toHaveCount(0)
+  await expect(box).toHaveValue('')
+  expect(transcribeCalls(fake)).toBe(0)
+
+  // Pause, Resume and Stop, as in Capture.
+  await page.getByRole('button', { name: 'Speak your answer' }).click()
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await expect(page.getByText(/^Paused \d:\d\d$/)).toBeVisible()
+  await page.getByRole('button', { name: 'Resume' }).click()
+  await page.waitForTimeout(1300)
+  await page.getByRole('button', { name: 'Stop' }).click()
+  await expect(box).toHaveValue('I help founders ship products people love.')
+  expect(transcribeCalls(fake)).toBe(1)
+})

@@ -8,6 +8,7 @@ import { ResetPasswordForm } from '@/features/auth/components/reset-password-for
 import { GoogleSignInButton } from '@/features/auth/components/google-signin-button'
 import { resendRegistrationOtp } from '@/features/auth/api/auth-service'
 import { authLink } from '@/features/auth/components/auth-ui'
+import { HibaLogo } from '@/components/brand/hiba-logo'
 import { useSession } from '@/features/auth/use-session'
 import { takeSignInNotice } from '@/features/auth/sign-in-notice'
 import { takeReturnTo } from '@/features/auth/return-to'
@@ -63,11 +64,13 @@ export function AuthPage() {
   const showSocial = mode === 'register' || mode === 'login'
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-white px-4 py-4 sm:py-8">
-     <div className="flex w-full max-w-sm flex-col items-stretch gap-3">
+    <div className="flex min-h-dvh items-center justify-center bg-[var(--color-bg-cream)] px-4 py-3 sm:py-6">
+     {/* Its own card with the Hiba logo inside, top left, like every onboarding screen (owner, 12 Dec 2026, HPD-213). */}
+     <div className="flex w-full max-w-sm flex-col items-stretch gap-2.5 rounded-[var(--radius-xl)] border border-[var(--color-border)] bg-[var(--color-surface)] p-5 shadow-sm">
       <title>{HEADINGS[mode]} · Hiba</title>
       <meta name="robots" content="noindex" />
-      <h1 className="text-center text-xl font-bold text-[var(--color-text-primary)] sm:text-2xl">{HEADINGS[mode]}</h1>
+      <HibaLogo className="!h-6 self-start" />
+      <h1 className="text-center text-xl font-bold text-[var(--color-text-primary)]">{HEADINGS[mode]}</h1>
 
       {notice && (
         <p role="status" className="w-full rounded-lg bg-[var(--color-primary-soft)] px-3 py-2 text-sm text-[var(--color-primary-dark)]">
@@ -127,7 +130,7 @@ export function AuthPage() {
         </>
       )}
 
-      <p className="text-center text-base text-[var(--color-text-primary)]">
+      <p className="text-center text-sm text-[var(--color-text-primary)]">
         {mode === 'register' && (
           <>Already have an account?{' '}
             <button type="button" onClick={() => go('login')} className={`${authLink} font-bold`}>Sign in</button></>

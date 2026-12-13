@@ -23,10 +23,10 @@ export async function fetchMyProfile(userId: string): Promise<Profile | null> {
 }
 
 export async function saveOnboarding(userId: string, answers: Answers, completed: boolean) {
-  const name = typeof answers.preferredName === 'string' ? answers.preferredName : null
+  // The name comes from sign-up or Google and is changed in Profile (HPD-213). Onboarding no longer
+  // asks for it, so it never writes it, and never clears it.
   const { error } = await supabase.from('profiles').upsert({
     id: userId,
-    preferred_name: name,
     onboarding: answers,
     onboarding_completed: completed,
   })
