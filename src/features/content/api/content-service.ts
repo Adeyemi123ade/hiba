@@ -288,11 +288,15 @@ export async function generateDrafts(
  * true only when the server ran it (its saved setting is automatic and it is up to date); `hold`
  * is the reason the AI held the LinkedIn post for the person ('' = ready to schedule).
  */
-export async function generateAutoDrafts(ideaId: string, platforms: Platform[]): Promise<{ posts: Post[]; auto: boolean; hold: string }> {
+/** `comments`: how many approved follow-up comments the server already wrote for the post (HPD-218). */
+export async function generateAutoDrafts(ideaId: string, platforms: Platform[]): Promise<{ posts: Post[]; auto: boolean; hold: string; comments: number }> {
   const body: Record<string, unknown> = { ideaId, auto: true }
   if (platforms.length) body.platforms = PLATFORMS.map((p) => p.id).filter((id) => platforms.includes(id))
-  const data = await invokeDrafting<{ posts?: Post[]; auto?: boolean; hold?: string }>(body)
-  return { posts: data.posts ?? [], auto: data.auto === true, hold: typeof data.hold === 'string' ? data.hold.trim() : '' }
+  const data = await invokeDrafting<{ posts?: Post[]; auto?: boolean; hold?: string; comments?: number }>(body)
+  return {
+    posts: data.posts ?? [], auto: data.auto === true, hold: typeof data.hold === 'string' ? data.hold.trim() : '',
+    comments: typeof data.comments === 'number' ? data.comments : 0,
+  }
 }
 
 export async function fetchIdea(ideaId: string): Promise<IdeaWithPosts> {

@@ -1339,6 +1339,8 @@ Preserve the required output structure for the existing application integration.
 // reorders and approves them.
 export const COMMENTS_MIN = 5
 export const COMMENTS_MAX = 10
+/** An automatic post gets a full set: the owner's auto-mode brief asks for 10 supporting comments (HPD-218). */
+export const AUTO_COMMENTS = 10
 export const COMMENT_MAX_CHARS = 1250
 // Owner (11 Dec 2026): 20 to 70 words is the guide the AI aims for. The check only catches the extremes.
 export const COMMENT_GUIDE_WORDS = { min: 20, max: 70 } as const
@@ -1536,6 +1538,83 @@ export function parseOneComment(raw: string): string | null {
 
 /** Enough room for every comment (90 words is about 130 tokens), never an endless answer. */
 const commentTokens = (count: number) => 200 + count * 200
+
+/** What writing comments needs, the same for a person's request and for an automatic post. */
+interface CommentWriter {
+  key: AiMeter
+  /** Time left in this request; another AI call starts only if it can finish. */
+  timeLeft: () => number
+  // deno-lint-ignore no-explicit-any
+  profile: any
+  idea: string
+  post: string
+  voice?: Voice
+  feedback: string[]
+  /** The person's own writing: buzzwords they use themselves are not flagged. */
+  own: string
+}
+
+// Last pass for stock "It's ..." lines the AI kept after its retry (HPD-216): only those sentences
+// are rewritten, in one call. A rewrite is used only if it fixed the line without adding a question.
+async function fixStockLines(w: CommentWriter, items: string[]): Promise<string[]> {
+  if (!items.length || w.timeLeft() <= COMMENT_CALL_MS) return items
+  const system = `You edit LinkedIn comments written by the author of a post. In each comment below, rewrite only the sentence that uses a stock line such as ${quoted(FILLER_EXAMPLES)}, so it states the point directly, in the same voice. Keep every other sentence exactly as it is. Do not add a question, hashtags or em dashes. Return the comments in the same order, separated by a line containing only ---, with nothing else.`
+  const answer = await askOpenAIDetailed(w.key, system, items.map((c, i) => `(${i + 1})\n${c}`).join('\n\n---\n\n'),
+    { plainText: true, maxTokens: commentTokens(items.length), timeoutMs: COMMENT_CALL_MS, temperature: 0.4 })
+  const fixed = (parseComments(answer.text ?? '') ?? []).map((c) => c.replace(/^\(\d+\)\s*/, ''))
+  if (fixed.length !== items.length) return items
+  return items.map((c, i) => (!fillerCount(fixed[i]) && (asksQuestion(c) || !asksQuestion(fixed[i])) && countWords(fixed[i]) >= COMMENT_MIN_WORDS ? fixed[i] : c))
+}
+
+/**
+ * Writes `count` comments for the post, after `existing` when adding (the owner's comment prompt,
+ * HPD-211), then holds them to section 9 and the stock-line limit (HPD-216). Null when the AI gave
+ * nothing readable. Never returns copies of existing comments.
+ */
+async function writeCommentSet(w: CommentWriter, count: number, existing: string[]): Promise<string[] | null> {
+  // Section 9: questions the whole set may have, less those already under the post.
+  const questionsLeft = Math.max(0, questionLimit(existing.length + count) - existing.filter(asksQuestion).length)
+  const prompt = buildCommentsPrompt(w.profile, w.idea, w.post, { count: count, existing, questions: questionsLeft }, w.voice, w.feedback)
+  const listOpts = { plainText: true, maxTokens: commentTokens(count), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE }
+  let answer = await askOpenAIDetailed(w.key, prompt.system, prompt.user, listOpts)
+  let list = parseComments(answer.text ?? '')
+  if (!list && w.timeLeft() > COMMENT_CALL_MS) {
+    // Timed out, empty or unreadable: ask once more before giving up.
+    // Only the length: the reply holds the person's own words, which never belong in the logs (HPD-212).
+    if (answer.text) console.error('Comments reply not usable', answer.text.length, 'characters')
+    answer = await askOpenAIDetailed(w.key, prompt.system, prompt.user, listOpts)
+    list = parseComments(answer.text ?? '')
+  }
+  if (!list) return null
+  const checkOpts = { own: w.own, others: existing }
+  const tooMany = (l: string[]) => (l.filter(asksQuestion).length > questionsLeft
+    ? [`${l.filter(asksQuestion).length} comments ask a question; at most ${questionsLeft} may, every other one ends with a statement`] : [])
+  // The question count is judged on the whole set below (tooMany), not on the new comments alone.
+  const setProblems = (l: string[]) => commentProblems(l, w.post, checkOpts).filter((p) => !p.startsWith('the set has '))
+  const problems = [...setProblems(list), ...tooMany(list), ...(list.length < count ? [`you wrote ${list.length} comments instead of ${count}`] : [])]
+  if (problems.length && w.timeLeft() > COMMENT_CALL_MS) {
+    const retry = parseComments((await askOpenAIDetailed(w.key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text ?? '')
+    const score = (l: string[]) => setProblems(l).length + tooMany(l).length + Math.abs(count - l.length)
+    if (retry && score(retry) < score(list)) list = retry
+  }
+  // Keep the first stock "It's ..." line in the set (counting those already under the post); fix the rest.
+  {
+    let seen = existing.reduce((n, c) => n + fillerCount(c), 0)
+    const extra = list.flatMap((c, i) => {
+      const n = fillerCount(c)
+      const over = seen + n > 1
+      seen += n
+      return n && over ? [i] : []
+    })
+    if (extra.length) {
+      const fixed = await fixStockLines(w, extra.map((i) => list![i]))
+      list = list.map((c, i) => (extra.includes(i) ? fixed[extra.indexOf(i)] : c))
+    }
+  }
+  // Never a copy of a comment that is already there, and no more questions than section 9 allows.
+  const had = new Set(existing.map((e) => e.toLowerCase().trim()))
+  return limitQuestions(list.filter((c) => !had.has(c.toLowerCase().trim())).slice(0, count), questionsLeft)
+}
 
 /**
  * The owner's "Supporting comments and conversation continuity engine" (11 Dec 2026, HPD-211), word
@@ -2261,8 +2340,8 @@ async function loadVoice(db: any, key: AiMeter, userId: string, profile: Record<
  * What this deployed copy can do. The app asks first (mode "info"), so an out-of-date copy on the
  * server is reported plainly instead of failing silently. Raise it when a feature the app needs is added.
  */
-const FUNCTION_VERSION = 6
-const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish']
+const FUNCTION_VERSION = 7
+const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments']
 
 /** What one request did, so its AI usage can be recorded after the answer is ready. */
 interface Run {
@@ -2465,17 +2544,7 @@ async function handle(req: Request, run: Run): Promise<Response> {
     run.postId = commentPost.id
     // Supabase stops a function after 150 seconds: only start another AI call if it can finish in time.
     const timeLeft = () => REQUEST_BUDGET_MS - (Date.now() - startedAt)
-    // Last pass for stock "It's ..." lines the AI kept after its retry (HPD-216): only those sentences
-    // are rewritten, in one call. A rewrite is used only if it fixed the line without adding a question.
-    const fixStockLines = async (items: string[]): Promise<string[]> => {
-      if (!items.length || timeLeft() <= COMMENT_CALL_MS) return items
-      const system = `You edit LinkedIn comments written by the author of a post. In each comment below, rewrite only the sentence that uses a stock line such as ${quoted(FILLER_EXAMPLES)}, so it states the point directly, in the same voice. Keep every other sentence exactly as it is. Do not add a question, hashtags or em dashes. Return the comments in the same order, separated by a line containing only ---, with nothing else.`
-      const answer = await askOpenAIDetailed(key, system, items.map((c, i) => `(${i + 1})\n${c}`).join('\n\n---\n\n'),
-        { plainText: true, maxTokens: commentTokens(items.length), timeoutMs: COMMENT_CALL_MS, temperature: 0.4 })
-      const fixed = (parseComments(answer.text ?? '') ?? []).map((c) => c.replace(/^\(\d+\)\s*/, ''))
-      if (fixed.length !== items.length) return items
-      return items.map((c, i) => (!fillerCount(fixed[i]) && (asksQuestion(c) || !asksQuestion(fixed[i])) && countWords(fixed[i]) >= COMMENT_MIN_WORDS ? fixed[i] : c))
-    }
+    const writer: CommentWriter = { key, timeLeft, profile, idea: idea.body, post: commentPost.body, voice, feedback, own: ownWriting }
     const listComments = async () => {
       const { data, error } = await db.from('post_comments')
         .select('id, post_id, position, body, included, status, external_id, published_at, failure_reason, updated_at').eq('post_id', commentPost.id).order('position')
@@ -2505,56 +2574,16 @@ async function handle(req: Request, run: Run): Promise<Response> {
         next = dropQuestions(next)
         if (!next) { key.error = 'The rewritten comment was only a question, and the set has no question left'; return aiFail() }
       }
-      if (fillerCount(next) && others.some(fillerCount)) next = (await fixStockLines([next]))[0]
+      if (fillerCount(next) && others.some(fillerCount)) next = (await fixStockLines(writer, [next]))[0]
       const { error } = await db.from('post_comments').update({ body: next.slice(0, COMMENT_MAX_CHARS) }).eq('id', target.id)
       if (error) return fail(500, 'server_error', `Saving the comment failed: ${error.message}`)
       const comments = await listComments()
       return comments ? reply(200, { comments }) : fail(500, 'server_error')
     }
     const existing = addComments ? siblings.map((c) => c.body) : []
-    // Section 9: questions the whole set may have, less those already under the post.
-    const questionsLeft = Math.max(0, questionLimit(existing.length + commentCount) - existing.filter(asksQuestion).length)
-    const prompt = buildCommentsPrompt(profile, idea.body, commentPost.body, { count: commentCount, existing, questions: questionsLeft }, voice, feedback)
-    const listOpts = { plainText: true, maxTokens: commentTokens(commentCount), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE }
-    let answer = await askOpenAIDetailed(key, prompt.system, prompt.user, listOpts)
-    let list = parseComments(answer.text ?? '')
-    if (!list && timeLeft() > COMMENT_CALL_MS) {
-      // Timed out, empty or unreadable: ask once more before giving up.
-      // Only the length: the reply holds the person's own words, which never belong in the logs (HPD-212).
-      if (answer.text) console.error('Comments reply not usable', answer.text.length, 'characters')
-      answer = await askOpenAIDetailed(key, prompt.system, prompt.user, listOpts)
-      list = parseComments(answer.text ?? '')
-    }
+    const list = await writeCommentSet(writer, commentCount, existing)
     if (!list) { key.error ||= 'The reply could not be read as comments'; return aiFail() }
-    const checkOpts = { own: ownWriting, others: existing }
-    const tooMany = (l: string[]) => (l.filter(asksQuestion).length > questionsLeft
-      ? [`${l.filter(asksQuestion).length} comments ask a question; at most ${questionsLeft} may, every other one ends with a statement`] : [])
-    // The question count is judged on the whole set below (tooMany), not on the new comments alone.
-    const setProblems = (l: string[]) => commentProblems(l, commentPost.body, checkOpts).filter((p) => !p.startsWith('the set has '))
-    const problems = [...setProblems(list), ...tooMany(list), ...(list.length < commentCount ? [`you wrote ${list.length} comments instead of ${commentCount}`] : [])]
-    if (problems.length && timeLeft() > COMMENT_CALL_MS) {
-      const retry = parseComments((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text ?? '')
-      const score = (l: string[]) => setProblems(l).length + tooMany(l).length + Math.abs(commentCount - l.length)
-      if (retry && score(retry) < score(list)) list = retry
-    }
-    // Keep the first stock "It's ..." line in the set (counting those already under the post); fix the rest.
-    {
-      let seen = existing.reduce((n, c) => n + fillerCount(c), 0)
-      const extra = list.flatMap((c, i) => {
-        const n = fillerCount(c)
-        const over = seen + n > 1
-        seen += n
-        return n && over ? [i] : []
-      })
-      if (extra.length) {
-        const fixed = await fixStockLines(extra.map((i) => list![i]))
-        list = list.map((c, i) => (extra.includes(i) ? fixed[extra.indexOf(i)] : c))
-      }
-    }
     if (addComments) {
-      // Never save a copy of a comment that is already there.
-      const had = new Set(existing.map((e) => e.toLowerCase().trim()))
-      list = limitQuestions(list.filter((c) => !had.has(c.toLowerCase().trim())).slice(0, commentCount), questionsLeft)
       if (!list.length) { key.error = 'No new comments that differ from the existing ones'; return fail(502, 'ai_failed') }
       const after = siblings.reduce((m, c) => Math.max(m, c.position), 0)
       const { error: addError } = await db.from('post_comments').insert(
@@ -2564,8 +2593,6 @@ async function handle(req: Request, run: Run): Promise<Response> {
       const comments = await listComments()
       return comments ? reply(200, { comments }) : fail(500, 'server_error', 'Comments saved but could not be read back')
     }
-    // Whatever the AI did, no more questions than section 9 allows go into the set.
-    list = limitQuestions(list.slice(0, commentCount), questionsLeft)
     if (list.length < 3) { key.error = `Only ${list.length} usable comment(s); at least 3 are needed`; return fail(502, 'ai_failed') }
     // Replaces the post's earlier comments (the screen asks first when there are any).
     const { error: delError } = await db.from('post_comments').delete().eq('post_id', commentPost.id)
@@ -2700,6 +2727,13 @@ async function handle(req: Request, run: Run): Promise<Response> {
     if (e1 || e2) console.error('Marking angle failed', (e1 ?? e2)?.message)
   }
 
+  // HPD-218: an automatic post that is not held gets its supporting comments now, before it is
+  // scheduled, already approved so they go out after the post. Only if follow-up comments are on.
+  let comments = 0
+  if (auto && !hold && wanted.includes('linkedin') && (profile?.onboarding ?? {}).followUpComments !== 'off') {
+    comments = await writeAutoComments()
+  }
+
   const cols = 'id, idea_id, platform, title, body, status, scheduled_for, failure_reason, external_url, image_path, image_alt, updated_at'
   // deno-lint-ignore no-explicit-any
   let { data: posts, error: postsError }: { data: any[] | null; error: unknown } = await db.from('posts').select(`${cols}, images, attachment`).eq('idea_id', ideaId)
@@ -2707,7 +2741,33 @@ async function handle(req: Request, run: Run): Promise<Response> {
   if (postsError) ({ data: posts, error: postsError } = await db.from('posts').select(`${cols}, images`).eq('idea_id', ideaId))
   if (postsError) ({ data: posts, error: postsError } = await db.from('posts').select(cols).eq('idea_id', ideaId))
   if (postsError) return fail(500, 'server_error')
-  return reply(200, auto ? { posts, auto: true, hold } : { posts })
+  return reply(200, auto ? { posts, auto: true, hold, comments } : { posts })
+
+  /** The automatic post's comments, written and approved. Returns how many were saved (0: none). */
+  async function writeAutoComments(): Promise<number> {
+    const timeLeft = () => REQUEST_BUDGET_MS - (Date.now() - startedAt)
+    // Room for the set and one retry; otherwise the app asks for them in a request of their own.
+    if (timeLeft() < 2 * COMMENT_CALL_MS) return 0
+    const { data: post } = await db.from('posts').select('id, body, status')
+      .eq('idea_id', ideaId).eq('platform', 'linkedin').maybeSingle()
+    if (!post?.body?.trim() || post.status !== 'draft') return 0
+    const { data: had } = await db.from('post_comments').select('status').eq('post_id', post.id)
+    // Comments already on LinkedIn are history: never replaced.
+    if ((had ?? []).some((c: { status: string }) => c.status === 'publishing' || c.status === 'published')) return 0
+    const writer: CommentWriter = { key, timeLeft, profile, idea: idea!.body, post: post.body, voice, feedback, own: ownWriting }
+    const list = await writeCommentSet(writer, AUTO_COMMENTS, [])
+    if (!list || list.length < 3) return 0
+    const { error: delError } = await db.from('post_comments').delete().eq('post_id', post.id)
+    if (delError) return 0
+    const { error: insError } = await db.from('post_comments').insert(
+      list.map((body, i) => ({ user_id: userId, post_id: post.id, position: i + 1, body: body.slice(0, COMMENT_MAX_CHARS) })),
+    )
+    if (insError) { console.error('Saving automatic comments failed', insError.message); return 0 }
+    // New comments always start as drafts; approving them is what lets them go out after the post.
+    const { error: okError } = await db.from('post_comments').update({ status: 'approved' }).eq('post_id', post.id).eq('status', 'draft')
+    if (okError) console.error('Approving automatic comments failed', okError.message)
+    return okError ? 0 : list.length
+  }
 }
 
 // ---------- failures reach the admin page (HPD-183) ----------

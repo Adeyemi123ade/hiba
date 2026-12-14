@@ -13,10 +13,17 @@ test.use({
 const ME = { id: '77777777-7777-4777-8777-777777777777', email: 'auto@example.com' }
 const DRAFT = 'Two standing meetings went. Nobody missed them.'
 
-async function start(page: Page, opts: { hold?: string; linkedin?: boolean; approval?: string } = {}): Promise<{ fake: Fake; db: Tables }> {
+/** A comment row as the server saves it. */
+const commentRow = (postId: string, i: number, status: string): Row => ({
+  id: newId(), user_id: ME.id, post_id: postId, position: i + 1, body: `Follow-up point ${i + 1} about the meetings we dropped.`,
+  included: true, status, due_at: null, gap_seconds: null, failure_reason: null, published_at: null, updated_at: new Date().toISOString(),
+})
+
+/** `comments`: how many approved comments the server writes with an automatic post (HPD-218); 0 = it ran out of time. */
+async function start(page: Page, opts: { hold?: string; linkedin?: boolean; approval?: string; comments?: number; followUps?: 'off' } = {}): Promise<{ fake: Fake; db: Tables }> {
   const db: Tables = {
     profiles: [{ id: ME.id, first_name: 'Jo', last_name: 'Tester', preferred_name: 'Jo', onboarding_completed: true, draft_platforms: ['linkedin'],
-      onboarding: { approval: opts.approval ?? 'publish-automatically', workingPrefs: ['postingTime=09:00', 'timezone=UTC'] } }],
+      onboarding: { approval: opts.approval ?? 'publish-automatically', workingPrefs: ['postingTime=09:00', 'timezone=UTC'], ...(opts.followUps ? { followUpComments: opts.followUps } : {}) } }],
     ideas: [], posts: [], post_comments: [], post_versions: [], angles: [], notifications: [], images: [],
     linkedin_connections: opts.linkedin === false ? [] : [{ user_id: ME.id, member_id: 'm1', name: 'Jo Tester', picture: null,
       expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(), connected_at: new Date().toISOString() }],
@@ -38,13 +45,20 @@ async function start(page: Page, opts: { hold?: string; linkedin?: boolean; appr
       transcribe: () => ({ text: 'Cancelling standing meetings made us faster.' }),
       'generate-drafts': (_route, body) => {
         const b = body as Row
-        if (b.mode === 'info') return { features: ['comments', 'comment-status', 'comments-add', 'auto-publish'] }
+        if (b.mode === 'info') return { features: ['comments', 'comment-status', 'comments-add', 'auto-publish', 'auto-comments'] }
+        if (b.mode === 'comments') {
+          const rows = Array.from({ length: Number(b.count) }, (_, i) => commentRow(String(b.postId), i, 'draft'))
+          db.post_comments.push(...rows)
+          return { comments: rows }
+        }
         if (typeof b.ideaId === 'string' && !b.mode) {
           const auto = b.auto === true && (opts.approval ?? 'publish-automatically') === 'publish-automatically'
           const post: Row = { id: newId(), user_id: ME.id, idea_id: b.ideaId, platform: 'linkedin', status: auto && opts.hold ? 'needs_review' : 'draft', title: null, body: DRAFT,
             images: [], attachment: null, scheduled_for: null, published_at: null, external_url: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString() }
           db.posts.push(post)
-          return auto ? { posts: [post], auto: true, hold: opts.hold ?? '' } : { posts: [post] }
+          const written = auto && !opts.hold && opts.followUps !== 'off' ? opts.comments ?? 10 : 0
+          db.post_comments.push(...Array.from({ length: written }, (_, i) => commentRow(String(post.id), i, 'approved')))
+          return auto ? { posts: [post], auto: true, hold: opts.hold ?? '', comments: written } : { posts: [post] }
         }
         return {}
       },
@@ -118,4 +132,64 @@ test('review mode: drafting still starts by itself after Stop, but nothing is sc
   expect((draftCall(fake)!.body as Row).auto).toBeUndefined()
   expect(scheduleCalls(fake)).toHaveLength(0)
   expect(db.posts[0].status).toBe('draft')
+})
+
+const commentCalls = (fake: Fake) => fake.calls.filter((c) => c.kind === 'function' && c.name === 'generate-drafts' && (c.body as Row).mode === 'comments')
+
+async function typeAndDraft(page: Page) {
+  await page.goto('/dashboard/capture')
+  await page.locator('#idea').fill('Cancelling standing meetings made us faster.')
+  await page.getByRole('button', { name: 'Draft my post' }).click()
+  await expect(page.getByText(/^Scheduled for /)).toBeVisible({ timeout: 15_000 })
+}
+
+test('an automatic post comes with 10 approved follow-up comments, with nothing to approve (HPD-218)', async ({ page }) => {
+  const { fake, db } = await start(page)
+  await typeAndDraft(page)
+  expect(db.post_comments).toHaveLength(10)
+  expect(db.post_comments.every((c) => c.status === 'approved')).toBe(true)
+  expect(commentCalls(fake)).toHaveLength(0)
+  await expect(page.getByRole('button', { name: /^Approve \d+ comment/ })).toHaveCount(0)
+})
+
+test('if the server had no time for the comments, the app writes 10 and approves them', async ({ page }) => {
+  const { fake, db } = await start(page, { comments: 0 })
+  await typeAndDraft(page)
+  await expect.poll(() => db.post_comments.filter((c) => c.status === 'approved').length, { timeout: 10_000 }).toBe(10)
+  expect((commentCalls(fake)[0].body as Row).count).toBe('10')
+})
+
+test('no automatic comments when follow-up comments are off, or when the post is held', async ({ page }) => {
+  const off = await start(page, { followUps: 'off' })
+  await typeAndDraft(page)
+  await page.waitForTimeout(500)
+  expect(off.db.post_comments).toHaveLength(0)
+  expect(commentCalls(off.fake)).toHaveLength(0)
+})
+
+test('a held post gets no automatic comments', async ({ page }) => {
+  const { fake, db } = await start(page, { hold: 'Check the 40% figure.' })
+  await page.goto('/dashboard/capture')
+  await page.locator('#idea').fill('Cancelling standing meetings made us faster.')
+  await page.getByRole('button', { name: 'Draft my post' }).click()
+  await expect(page.getByText(/Hiba held this post for you to check/)).toBeVisible({ timeout: 15_000 })
+  await page.waitForTimeout(500)
+  expect(db.post_comments).toHaveLength(0)
+  expect(commentCalls(fake)).toHaveLength(0)
+})
+
+test('editing an automatic comment keeps it approved, so it still goes out', async ({ page }) => {
+  const { db } = await start(page, { comments: 3 })
+  await typeAndDraft(page)
+  // The scheduled post opens on the final check, which lists the comments; Back to edit opens them.
+  await expect(page.getByText('3 follow-up comments, posted under it one by one')).toBeVisible()
+  await page.getByRole('button', { name: 'Back to edit' }).first().click()
+  await page.getByRole('listitem').filter({ hasText: 'Follow-up point 1 about' }).getByRole('button', { name: 'Edit' }).click()
+  await page.getByLabel('Edit comment 1').fill('A sharper first point about the meetings we dropped.')
+  await expect(page.getByText('Saving a change sends this comment back to draft.', { exact: false })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page.getByText('Comment saved. It goes out after your post.')).toBeVisible()
+  expect(db.post_comments[0]).toMatchObject({ body: 'A sharper first point about the meetings we dropped.', status: 'approved' })
+  // Still scheduled: editing a comment does not take the post off its slot.
+  expect(db.posts[0].status).toBe('scheduled')
 })
