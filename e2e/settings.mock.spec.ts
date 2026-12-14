@@ -112,7 +112,7 @@ test('old Settings links and links from other pages open the right screen', asyn
   await expect(panel(page).getByRole('heading', { name: 'Delete your account' })).toBeVisible()
 
   await page.goto('/dashboard/home?settings=profile')
-  await expect(panel(page).getByRole('button', { name: 'Sign out' })).toBeVisible()
+  await expect(panel(page).getByRole('heading', { name: 'Profile' })).toBeVisible()
 })
 
 test('Content and drafting: tone, topics and follow-up comments with their own heading (HPD-196)', async ({ page }) => {
@@ -145,7 +145,7 @@ test('Posting rhythm: posts per week, preferred days, exact time and autopilot i
   expect(saved.workingPrefs).toEqual(expect.arrayContaining(['postingTime=07:30', 'postingDays=mon,tue,wed,thu,fri,sat']))
 })
 
-test('Profile: the name is a row with an arrow (no Edit), Sign out is red and in view (HPD-207)', async ({ page }) => {
+test('Profile: the name is a row with an arrow (no Edit); on a phone Sign out is red, low and in view (HPD-207, HPD-217)', async ({ page }, info) => {
   await start(page)
   await page.goto('/dashboard/home?settings=profile')
   await expect(panel(page).getByRole('button', { name: /^Edit/ })).toHaveCount(0)
@@ -154,10 +154,17 @@ test('Profile: the name is a row with an arrow (no Edit), Sign out is red and in
   await panel(page).getByRole('button', { name: 'Cancel' }).click()
 
   const signOut = panel(page).getByRole('button', { name: 'Sign out' })
+  if (info.project.name !== 'phone') {
+    // A computer has Sign out in the sidebar, so Profile does not repeat it.
+    await expect(signOut).toBeHidden()
+    return
+  }
   await expect(signOut).toHaveClass(/bg-red-600/)
-  // Fully on screen, above anything fixed at the bottom.
+  // Low on the screen, yet fully above anything fixed at the bottom.
   const box = (await signOut.boundingBox())!
-  expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height - 80)
+  const height = page.viewportSize()!.height
+  expect(box.y + box.height).toBeLessThan(height - 80)
+  expect(box.y).toBeGreaterThan(height * 0.6)
 })
 
 test('signed in: the landing page goes straight to Home, so Back does not leave through it (HPD-207)', async ({ page }) => {

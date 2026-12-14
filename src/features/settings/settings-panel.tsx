@@ -47,7 +47,8 @@ const SCREENS: Record<string, Screen> = {
   },
   profile: {
     title: 'Profile',
-    body: () => <><NameSettings /><SignOutSettings /></>,
+    // A full-height column, so Sign out can sit low on the screen (HPD-217).
+    body: () => <div className="flex min-h-full flex-col"><NameSettings /><SignOutSettings /></div>,
   },
   voice: {
     title: 'Your voice',
