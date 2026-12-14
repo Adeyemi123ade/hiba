@@ -1360,6 +1360,30 @@ export const COMMENT_BUZZWORDS = [
 export const COMMENT_OPENERS = ['absolutely', 'well said', 'this is powerful', 'so true', 'great point', 'i completely agree', "it's funny", 'it is funny']
 /** Section 9: at most two questions in a set of five, three in a set of ten. */
 export const questionLimit = (count: number) => (count <= 5 ? 2 : 3)
+/** A comment that asks the reader something. Any question mark counts. */
+export const asksQuestion = (c: string) => /[?？]/.test(c)
+
+/** The comment without its question sentences, or '' when too little is left to stand on its own. */
+export function dropQuestions(c: string): string {
+  const text = c.replace(/\r/g, '').split('\n')
+    .map((line) => (asksQuestion(line) ? line.split(/(?<=[.!?？])\s+/).filter((s) => !asksQuestion(s)).join(' ') : line))
+    .join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  return !asksQuestion(text) && countWords(text) >= COMMENT_MIN_WORDS ? text : ''
+}
+
+/**
+ * Section 9 made certain (HPD-216): the AI is asked to keep questions few, but it does not always
+ * listen, so at most `allowed` comments leave here with a question. Questions stay first in comments
+ * that cannot stand without them, then in the earliest ones. Every other comment loses its question
+ * sentences; one that is nothing but a question is left out.
+ */
+export function limitQuestions(list: string[], allowed: number): string[] {
+  const asking = list.flatMap((c, i) => (asksQuestion(c) ? [i] : []))
+  if (asking.length <= allowed) return list
+  const trimmed = new Map(asking.map((i) => [i, dropQuestions(list[i])]))
+  const keep = new Set([...asking.filter((i) => !trimmed.get(i)), ...asking.filter((i) => trimmed.get(i))].slice(0, Math.max(0, allowed)))
+  return list.flatMap((c, i) => (!trimmed.has(i) || keep.has(i) ? [c] : trimmed.get(i) ? [trimmed.get(i)!] : []))
+}
 
 const lower = (t: string) => t.toLowerCase().replace(/[’‘]/g, "'")
 /** A line that starts with an icon is one item of a list, so its icon is not counted as an emoji. */
@@ -1427,7 +1451,7 @@ export function commentProblems(list: string[], postText: string, opts: { own?: 
     if (otherTexts.has(lower(c).trim())) problems.push(`${label} repeats a comment that is already there`)
     else if (openings[i] && otherOpenings.has(openings[i])) problems.push(`${label} opens the same way as another comment ("${openings[i]}")`)
   })
-  const questions = list.reduce((n, c) => n + (c.match(/\?/g)?.length ?? 0), 0)
+  const questions = list.filter(asksQuestion).length
   if (list.length > 1 && questions > questionLimit(list.length)) {
     problems.push(`the set has ${questions} questions; use at most ${questionLimit(list.length)}, only where they move the discussion forward`)
   }
@@ -1506,7 +1530,7 @@ const commentTokens = (count: number) => 200 + count * 200
  */
 export function buildCommentsPrompt(
   profile: Record<string, unknown> | null, idea: string, post: string,
-  task: { count: number; existing?: string[] } | { rewrite: number; current: string; others: string[] },
+  task: ({ count: number; existing?: string[] } | { rewrite: number; current: string; others: string[] }) & { questions?: number },
   voice?: Voice, feedback: string[] = [],
 ) {
   const a = (profile?.onboarding ?? {}) as Record<string, unknown>
@@ -2043,6 +2067,10 @@ ${rewriting
 
 Preserve the existing application output contract and input structure.`
 
+  // Section 9 as a number for this task, so the AI knows exactly how many questions it may use.
+  const questionsLine = (n?: number) => n === undefined ? ''
+    : n <= 0 ? '\nQuestions allowed: none. The existing comments already use every question this set may have, so every new comment ends with a statement and asks nothing.'
+      : `\nQuestions allowed: at most ${n} of these comments may ask a question, and only where it moves the discussion forward. Every other comment ends with an explanation, an observation, a practical takeaway or a clear statement, with no question mark.`
   const list = (items: string[]) => `<others>\n${items.map((o, i) => `(${i + 1}) ${o}`).join('\n\n')}\n</others>`
   const user = [
     'About the person:', '', aboutPerson(profile),
@@ -2064,6 +2092,7 @@ Preserve the existing application output contract and input structure.`
           '',
           `Comment to rewrite (comment ${task.rewrite}):\n<current>\n${task.current}\n</current>`,
           task.others.length ? `\nOther comments:\n${list(task.others)}` : '',
+          task.questions === 0 ? '\nQuestions allowed: none. The other comments already use every question this set may have, so this comment ends with a statement and asks nothing.' : '',
         ].join('\n')
       : adding
         ? [
@@ -2072,8 +2101,9 @@ Preserve the existing application output contract and input structure.`
             `Requested number of comments: ${task.count} additional comment${task.count === 1 ? '' : 's'}`,
             '',
             `Existing comments:\n${list(task.existing ?? [])}`,
+            questionsLine(task.questions),
           ].join('\n')
-        : ['Task type: new set', '', `Requested number of comments: ${task.count}`].join('\n'),
+        : ['Task type: new set', '', `Requested number of comments: ${task.count}`, questionsLine(task.questions)].join('\n'),
   ].join('\n')
   return { system, user }
 }
@@ -2427,9 +2457,14 @@ async function handle(req: Request, run: Run): Promise<Response> {
     if (target) {
       // Rewrite one comment, keeping the others as context so it says something different.
       const others = siblings.filter((c) => c.id !== target!.id).map((c) => c.body)
-      const prompt = buildCommentsPrompt(profile, idea.body, commentPost.body, { rewrite: target.position, current: target.body, others }, voice, feedback)
+      // Questions the rest of the set leaves for this one (section 9).
+      const questionsLeft = questionLimit(siblings.length) - others.filter(asksQuestion).length
+      const prompt = buildCommentsPrompt(profile, idea.body, commentPost.body, { rewrite: target.position, current: target.body, others, ...(questionsLeft <= 0 ? { questions: 0 } : {}) }, voice, feedback)
       const oneOpts = { plainText: true, maxTokens: commentTokens(1), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE }
-      const check = (c: string) => commentProblems([c], commentPost.body, { own: ownWriting, others })
+      const check = (c: string) => [
+        ...commentProblems([c], commentPost.body, { own: ownWriting, others }),
+        ...(questionsLeft <= 0 && asksQuestion(c) ? ['it asks a question, but the other comments already use every question the set may have; end it with a statement'] : []),
+      ]
       let answer = await askOpenAIDetailed(key, prompt.system, prompt.user, oneOpts)
       if (!answer.text && timeLeft() > COMMENT_CALL_MS) answer = await askOpenAIDetailed(key, prompt.system, prompt.user, oneOpts)
       let next = parseOneComment(answer.text ?? '')
@@ -2439,13 +2474,19 @@ async function handle(req: Request, run: Run): Promise<Response> {
         const retry = parseOneComment((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, oneOpts)).text ?? '')
         if (retry && check(retry).length < problems.length) next = retry
       }
+      if (questionsLeft <= 0 && asksQuestion(next)) {
+        next = dropQuestions(next)
+        if (!next) { key.error = 'The rewritten comment was only a question, and the set has no question left'; return aiFail() }
+      }
       const { error } = await db.from('post_comments').update({ body: next.slice(0, COMMENT_MAX_CHARS) }).eq('id', target.id)
       if (error) return fail(500, 'server_error', `Saving the comment failed: ${error.message}`)
       const comments = await listComments()
       return comments ? reply(200, { comments }) : fail(500, 'server_error')
     }
     const existing = addComments ? siblings.map((c) => c.body) : []
-    const prompt = buildCommentsPrompt(profile, idea.body, commentPost.body, { count: commentCount, existing }, voice, feedback)
+    // Section 9: questions the whole set may have, less those already under the post.
+    const questionsLeft = Math.max(0, questionLimit(existing.length + commentCount) - existing.filter(asksQuestion).length)
+    const prompt = buildCommentsPrompt(profile, idea.body, commentPost.body, { count: commentCount, existing, questions: questionsLeft }, voice, feedback)
     const listOpts = { plainText: true, maxTokens: commentTokens(commentCount), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE }
     let answer = await askOpenAIDetailed(key, prompt.system, prompt.user, listOpts)
     let list = parseComments(answer.text ?? '')
@@ -2458,16 +2499,20 @@ async function handle(req: Request, run: Run): Promise<Response> {
     }
     if (!list) { key.error ||= 'The reply could not be read as comments'; return aiFail() }
     const checkOpts = { own: ownWriting, others: existing }
-    const problems = [...commentProblems(list, commentPost.body, checkOpts), ...(list.length < commentCount ? [`you wrote ${list.length} comments instead of ${commentCount}`] : [])]
+    const tooMany = (l: string[]) => (l.filter(asksQuestion).length > questionsLeft
+      ? [`${l.filter(asksQuestion).length} comments ask a question; at most ${questionsLeft} may, every other one ends with a statement`] : [])
+    // The question count is judged on the whole set below (tooMany), not on the new comments alone.
+    const setProblems = (l: string[]) => commentProblems(l, commentPost.body, checkOpts).filter((p) => !p.startsWith('the set has '))
+    const problems = [...setProblems(list), ...tooMany(list), ...(list.length < commentCount ? [`you wrote ${list.length} comments instead of ${commentCount}`] : [])]
     if (problems.length && timeLeft() > COMMENT_CALL_MS) {
       const retry = parseComments((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text ?? '')
-      const score = (l: string[]) => commentProblems(l, commentPost.body, checkOpts).length + Math.abs(commentCount - l.length)
+      const score = (l: string[]) => setProblems(l).length + tooMany(l).length + Math.abs(commentCount - l.length)
       if (retry && score(retry) < score(list)) list = retry
     }
     if (addComments) {
       // Never save a copy of a comment that is already there.
       const had = new Set(existing.map((e) => e.toLowerCase().trim()))
-      list = list.filter((c) => !had.has(c.toLowerCase().trim()))
+      list = limitQuestions(list.filter((c) => !had.has(c.toLowerCase().trim())).slice(0, commentCount), questionsLeft)
       if (!list.length) { key.error = 'No new comments that differ from the existing ones'; return fail(502, 'ai_failed') }
       const after = siblings.reduce((m, c) => Math.max(m, c.position), 0)
       const { error: addError } = await db.from('post_comments').insert(
@@ -2477,6 +2522,8 @@ async function handle(req: Request, run: Run): Promise<Response> {
       const comments = await listComments()
       return comments ? reply(200, { comments }) : fail(500, 'server_error', 'Comments saved but could not be read back')
     }
+    // Whatever the AI did, no more questions than section 9 allows go into the set.
+    list = limitQuestions(list.slice(0, commentCount), questionsLeft)
     if (list.length < 3) { key.error = `Only ${list.length} usable comment(s); at least 3 are needed`; return fail(502, 'ai_failed') }
     // Replaces the post's earlier comments (the screen asks first when there are any).
     const { error: delError } = await db.from('post_comments').delete().eq('post_id', commentPost.id)

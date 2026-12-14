@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  AUTO_QUALITY, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  AUTO_QUALITY, asksQuestion, dropQuestions, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -276,6 +276,50 @@ describe('follow-up comments', () => {
   it('allows three questions in a set of ten', () => {
     const ten = Array.from({ length: 10 }, (_, i) => `Point ${'abcdefghij'[i]} ${words(10, `w${i}`)}${i < 3 ? '?' : '.'}`)
     expect(commentProblems(ten, 'The post').filter((p) => p.includes('questions'))).toEqual([])
+  })
+
+  it('never lets more than 3 of 10 comments ask a question, whatever the AI wrote (HPD-216)', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => `Point ${'abcdefghij'[i]} ${words(12, `w${i}`)}. What would you add here?`)
+    const out = limitQuestions(ten, 3)
+    expect(out).toHaveLength(10)
+    expect(out.filter(asksQuestion)).toHaveLength(3)
+    expect(out[3]).toBe(`Point d ${words(12, 'w3')}.`)
+  })
+
+  it('never lets more than 2 of 5 comments ask a question', () => {
+    const five = Array.from({ length: 5 }, (_, i) => `Point ${'abcde'[i]} ${words(12, `w${i}`)}. Have you seen this too?`)
+    expect(limitQuestions(five, 2).filter(asksQuestion)).toHaveLength(2)
+  })
+
+  it('leaves a set within the limit untouched', () => {
+    const set = ['A plain point that stands on its own without asking anything.', 'Why does this matter? Because the plan changes every week anyway.']
+    expect(limitQuestions(set, 2)).toBe(set)
+  })
+
+  it('keeps questions first in comments that are only a question, and drops one that cannot fit', () => {
+    const set = [
+      `Opening point ${words(10, 'a')}. Does that match your team?`,
+      'What would change in your team if every decision had a written reason next to it?',
+      'Which part of this would you test first if the deadline moved up by a full week?',
+    ]
+    const out = limitQuestions(set, 1)
+    expect(out).toEqual([`Opening point ${words(10, 'a')}.`, set[1]])
+    expect(dropQuestions(set[2])).toBe('')
+  })
+
+  it('takes out question sentences in the middle and across lines', () => {
+    expect(dropQuestions('The fix is simple. Why? Nobody reads the doc twice.\n\nWhat do you think?\nWrite the reason next to the decision every time.'))
+      .toBe('The fix is simple. Nobody reads the doc twice.\n\nWrite the reason next to the decision every time.')
+  })
+
+  it('tells the AI how many questions the task may use', () => {
+    expect(buildCommentsPrompt(null, 'idea', 'post', { count: 10, questions: 3 }).user)
+      .toContain('Questions allowed: at most 3 of these comments may ask a question')
+    expect(buildCommentsPrompt(null, 'idea', 'post', { count: 5, existing: ['One?', 'Two?'], questions: 0 }).user)
+      .toContain('Questions allowed: none.')
+    expect(buildCommentsPrompt(null, 'idea', 'post', { rewrite: 2, current: 'Old', others: ['A?'], questions: 0 }).user)
+      .toContain('Questions allowed: none.')
+    expect(buildCommentsPrompt(null, 'idea', 'post', { rewrite: 2, current: 'Old', others: [] }).user).not.toContain('Questions allowed')
   })
 
   it('checks a rewritten comment against the opening of the others', () => {
