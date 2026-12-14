@@ -272,7 +272,7 @@ paths:
       security:
         - apikey: []
           bearerAuth: []
-      description: "One endpoint with several **modes**, chosen by the body. Pick an example in the dropdown.\n\n| Body | What it does | Answer |\n|---|---|---|\n| `{ mode: \"info\" }` | Version and features of this function (no AI; answers with just the apikey, no login needed) | `{ version, features }` |\n| `{ ideaId }` | First drafts for an idea (new drafts are LinkedIn only) | `{ posts }` |\n| `{ ideaId, platforms: [\"linkedin\"] }` | Same, for the platforms asked | `{ posts }` |\n| `{ ideaId, platform, guidance }` | Rewrite one draft with your instruction (max 300 characters) | `{ posts }` |\n| `{ ideaId, mode: \"angles\" }` | Suggest angles for the idea | `{ angles }` |\n| `{ ideaId, angleId }` | Rewrite the drafts from a chosen angle | `{ posts }` |\n| `{ ideaId, mode: \"comments\", postId, count }` | Write 5 to 10 follow-up comments for a LinkedIn post (replaces drafts) | `{ comments }` |\n| `{ ideaId, mode: \"comments\", postId, count, add: true }` | Add only the missing comments (total max 10) | `{ comments }` |\n| `{ ideaId, mode: \"comment\", commentId }` | Rewrite one comment | `{ comments }` |\n\nUses the person's voice profile, past change requests and writing sample. Each mode counts against its daily allowance (`draft`, `rewrite`, `angles`, `comments`, `comment_rewrite`)."
+      description: "One endpoint with several **modes**, chosen by the body. Pick an example in the dropdown.\n\n| Body | What it does | Answer |\n|---|---|---|\n| `{ mode: \"info\" }` | Version and features of this function (no AI; answers with just the apikey, no login needed) | `{ version, features }` |\n| `{ ideaId }` | First drafts for an idea (new drafts are LinkedIn only) | `{ posts }` |\n| `{ ideaId, platforms: [\"linkedin\"] }` | Same, for the platforms asked | `{ posts }` |\n| `{ ideaId, auto: true }` | First drafts in \"Publish automatically\" mode (HPD-215): written with the quality process. Used only if the saved setting is automatic; then the answer has `auto: true` and `hold` (why the AI held the LinkedIn post for the person, saved as Needs review; empty = ready to schedule) | `{ posts, auto, hold }` |\n| `{ ideaId, platform, guidance }` | Rewrite one draft with your instruction (max 300 characters) | `{ posts }` |\n| `{ ideaId, mode: \"angles\" }` | Suggest angles for the idea | `{ angles }` |\n| `{ ideaId, angleId }` | Rewrite the drafts from a chosen angle | `{ posts }` |\n| `{ ideaId, mode: \"comments\", postId, count }` | Write 5 to 10 follow-up comments for a LinkedIn post (replaces drafts) | `{ comments }` |\n| `{ ideaId, mode: \"comments\", postId, count, add: true }` | Add only the missing comments (total max 10) | `{ comments }` |\n| `{ ideaId, mode: \"comment\", commentId }` | Rewrite one comment | `{ comments }` |\n\nUses the person's voice profile, past change requests and writing sample. Each mode counts against its daily allowance (`draft`, `rewrite`, `angles`, `comments`, `comment_rewrite`)."
       requestBody:
         required: true
         content:
@@ -2928,6 +2928,77 @@ paths:
             "application/json":
               schema:
                 $ref: "#/components/schemas/PostgrestError"
+  "/rest/v1/rpc/schedule_post_auto":
+    post:
+      tags:
+        - "Database functions (RPC)"
+      operationId: "rpc_schedule_post_auto"
+      summary: "Schedule an automatic post on the next free day"
+      description: "For \"Publish automatically\" (HPD-215): takes the first of the given times whose day (in `p_zone`) has no other scheduled post, and moves my LinkedIn draft (or approved post) straight to Scheduled at that time. One person at a time, so two devices never take the same day. Returns the time taken, or null when none was free (nothing changes). A held post (Needs review) is never scheduled here."
+      security:
+        - apikey: []
+          bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: "object"
+              required:
+                - "p_post"
+                - "p_slots"
+                - "p_zone"
+              properties:
+                p_post:
+                  type: "string"
+                  format: "uuid"
+                p_slots:
+                  type: "array"
+                  items:
+                    type: "string"
+                    format: "date-time"
+                p_zone:
+                  type: "string"
+                  description: "IANA time zone, for example Asia/Dubai."
+            example:
+              p_post: "00000000-0000-4000-8000-000000000003"
+              p_slots:
+                - "2026-12-14T05:00:00Z"
+                - "2026-12-15T05:00:00Z"
+              p_zone: "Asia/Dubai"
+      responses:
+        200:
+          description: "Result"
+          content:
+            "application/json":
+              schema:
+                type:
+                  - "string"
+                  - "null"
+                format: "date-time"
+        204:
+          description: "Done (no result)"
+        400:
+          description: "Refused by the database (PostgREST error). Row Level Security hides other people's rows; rules (triggers) refuse invalid changes."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PostgrestError"
+        401:
+          description: "Missing or expired login (JWT), or wrong apikey."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PostgrestError"
+              example:
+                code: "PGRST301"
+                message: "JWT expired"
+        403:
+          description: "Refused by the database (PostgREST error). Row Level Security hides other people's rows; rules (triggers) refuse invalid changes."
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/PostgrestError"
   "/rest/v1/rpc/delete_saved_idea":
     post:
       tags:
@@ -3762,7 +3833,7 @@ components:
           items:
             type: "string"
       example:
-        version: 5
+        version: 6
         features:
           - "comments"
           - "comment-status"
@@ -3771,6 +3842,7 @@ components:
           - "limits"
           - "brand-core"
           - "comments-add"
+          - "auto-publish"
     OkResult:
       type: "object"
       properties:
@@ -3891,6 +3963,9 @@ components:
         add:
           type: "boolean"
           description: "mode comments: add to the existing ones instead of replacing drafts."
+        auto:
+          type: "boolean"
+          description: "New drafts in \"Publish automatically\" mode: use the quality process (ignored unless the saved setting is automatic)."
         commentId:
           type: "string"
           format: "uuid"
@@ -3902,6 +3977,12 @@ components:
           type: "array"
           items:
             $ref: "#/components/schemas/Post"
+        auto:
+          type: "boolean"
+          description: "Only with auto: the quality process was used."
+        hold:
+          type: "string"
+          description: "Only with auto: why the post waits for the person (empty = ready to schedule)."
     AnglesResult:
       type: "object"
       properties:

@@ -42,8 +42,8 @@ async function start(page: Page, spoken: string[]): Promise<{ fake: Fake; db: Ta
 
 const transcribeCalls = (fake: Fake) => fake.calls.filter((c) => c.kind === 'function' && c.name === 'transcribe').length
 
-test('record, pause, resume and stop: the words land in the box and the actions appear only after', async ({ page }) => {
-  const { fake } = await start(page, ['Cancelling standing meetings made us faster.'])
+test('record, pause, resume and stop: nothing else shows while recording, then the idea is drafted by itself', async ({ page }) => {
+  const { fake, db } = await start(page, ['Cancelling standing meetings made us faster.'])
   await page.goto('/dashboard/capture')
   await page.getByRole('button', { name: 'Talk instead of typing' }).click()
   await expect(page.getByText(/^Recording \d:\d\d$/)).toBeVisible()
@@ -59,18 +59,12 @@ test('record, pause, resume and stop: the words land in the box and the actions 
   await page.waitForTimeout(1500)
   await page.getByRole('button', { name: 'Stop' }).click()
 
-  await expect(page.locator('#idea')).toHaveValue('Cancelling standing meetings made us faster.')
+  // HPD-215: once the recording is text, drafting starts by itself (no Draft my post tap).
+  await expect(page.locator('#draft-text')).toHaveValue(DRAFT, { timeout: 15_000 })
   expect(transcribeCalls(fake)).toBe(1)
-  await expect(page.getByText('6 words · 44 characters')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Draft my post' })).toBeVisible()
-
-  // The text stays editable, and a second recording is added to it, not swapped in.
-  await page.locator('#idea').press('End')
-  await page.locator('#idea').pressSequentially(' Really.')
-  await page.getByRole('button', { name: 'Talk to add more' }).click()
-  await page.waitForTimeout(1300)
-  await page.getByRole('button', { name: 'Stop' }).click()
-  await expect(page.locator('#idea')).toHaveValue('Cancelling standing meetings made us faster. Really. More words.')
+  expect(db.ideas.map((i) => i.body)).toEqual(['Cancelling standing meetings made us faster.'])
+  const draftCall = fake.calls.find((c) => c.kind === 'function' && c.name === 'generate-drafts' && (c.body as Row).ideaId)
+  expect((draftCall?.body as Row).auto).toBeUndefined()
 })
 
 test('the X at the left of the wave cancels the recording: nothing is written down or kept', async ({ page }) => {
@@ -89,16 +83,20 @@ test('the X at the left of the wave cancels the recording: nothing is written do
 
 test('recording stops by itself at 5 minutes and keeps what was said', async ({ page }) => {
   await page.clock.install()
-  const { fake } = await start(page, ['Everything I said in five minutes.'])
+  const { fake, db } = await start(page, ['Everything I said in five minutes.'])
   await page.goto('/dashboard/capture')
   await page.getByRole('button', { name: 'Talk instead of typing' }).click()
   await expect(page.getByText(/^Recording \d:\d\d$/)).toBeVisible()
   // Let the real recorder capture a little sound first, then jump the page's clock past 5 minutes.
   await page.waitForTimeout(1200)
   await page.clock.fastForward('05:01')
-  await expect(page.getByText('Recording stopped at 5 minutes. Everything you said is kept.')).toBeVisible()
+  // The "stopped at 5 minutes" line shows only until drafting starts by itself (HPD-215), so the
+  // test checks the outcome: the recording ended, was sent once, and everything was kept and drafted.
+  await expect(page.getByText(/^Recording \d:\d\d$/)).toHaveCount(0)
   await expect.poll(() => transcribeCalls(fake), { timeout: 15_000 }).toBe(1)
-  await expect(page.locator('#idea')).toHaveValue('Everything I said in five minutes.', { timeout: 15_000 })
+  // Kept, and drafted by itself (HPD-215).
+  await expect.poll(() => db.ideas.map((i) => i.body), { timeout: 15_000 }).toEqual(['Everything I said in five minutes.'])
+  await expect(page.locator('#draft-text')).toHaveValue(DRAFT, { timeout: 15_000 })
 })
 
 test('talking into a draft adds to it and never deletes what is there', async ({ page }) => {
@@ -116,8 +114,8 @@ test('talking into a draft adds to it and never deletes what is there', async ({
   await expect.poll(() => db.posts[0].body, { timeout: 10_000 }).toBe(`${DRAFT} The idea.`)
 })
 
-test('a failed transcription keeps the recording, even after a refresh, and Retry transcription fills the box (HPD-197)', async ({ page }) => {
-  const { fake } = await start(page, [])
+test('a failed transcription keeps the recording, even after a refresh, and Retry transcription drafts it (HPD-197)', async ({ page }) => {
+  const { fake, db } = await start(page, [])
   // The connection drops for every try until it is switched back on.
   let online = false
   fake.functions.transcribe = async (route) => {
@@ -144,7 +142,9 @@ test('a failed transcription keeps the recording, even after a refresh, and Retr
   await expect(page.getByRole('alert')).toContainText('You have a recording that was not turned into text yet.')
   online = true
   await page.getByRole('button', { name: 'Retry transcription' }).click()
-  await expect(page.locator('#idea')).toHaveValue('An idea I almost lost.')
+  // The text arrives and is drafted by itself (HPD-215).
+  await expect(page.locator('#draft-text')).toHaveValue(DRAFT, { timeout: 15_000 })
+  expect(db.ideas.map((i) => i.body)).toEqual(['An idea I almost lost.'])
   await expect(page.getByRole('button', { name: 'Retry transcription' })).toHaveCount(0)
 
   // Done: nothing is waiting after another refresh.

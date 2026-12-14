@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  parseClarify, parseComments, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  AUTO_QUALITY, asksQuestion, dropQuestions, fillerCount, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -278,6 +278,72 @@ describe('follow-up comments', () => {
     expect(commentProblems(ten, 'The post').filter((p) => p.includes('questions'))).toEqual([])
   })
 
+  it('never lets more than 3 of 10 comments ask a question, whatever the AI wrote (HPD-216)', () => {
+    const ten = Array.from({ length: 10 }, (_, i) => `Point ${'abcdefghij'[i]} ${words(12, `w${i}`)}. What would you add here?`)
+    const out = limitQuestions(ten, 3)
+    expect(out).toHaveLength(10)
+    expect(out.filter(asksQuestion)).toHaveLength(3)
+    expect(out[3]).toBe(`Point d ${words(12, 'w3')}.`)
+  })
+
+  it('never lets more than 2 of 5 comments ask a question', () => {
+    const five = Array.from({ length: 5 }, (_, i) => `Point ${'abcde'[i]} ${words(12, `w${i}`)}. Have you seen this too?`)
+    expect(limitQuestions(five, 2).filter(asksQuestion)).toHaveLength(2)
+  })
+
+  it('leaves a set within the limit untouched', () => {
+    const set = ['A plain point that stands on its own without asking anything.', 'Why does this matter? Because the plan changes every week anyway.']
+    expect(limitQuestions(set, 2)).toBe(set)
+  })
+
+  it('keeps questions first in comments that are only a question, and drops one that cannot fit', () => {
+    const set = [
+      `Opening point ${words(10, 'a')}. Does that match your team?`,
+      'What would change in your team if every decision had a written reason next to it?',
+      'Which part of this would you test first if the deadline moved up by a full week?',
+    ]
+    const out = limitQuestions(set, 1)
+    expect(out).toEqual([`Opening point ${words(10, 'a')}.`, set[1]])
+    expect(dropQuestions(set[2])).toBe('')
+  })
+
+  it('takes out question sentences in the middle and across lines', () => {
+    expect(dropQuestions('The fix is simple. Why? Nobody reads the doc twice.\n\nWhat do you think?\nWrite the reason next to the decision every time.'))
+      .toBe('The fix is simple. Nobody reads the doc twice.\n\nWrite the reason next to the decision every time.')
+  })
+
+  it('allows one stock "It\'s easy to" line in a set, not more (HPD-216)', () => {
+    const set = [
+      `It's easy to dream, but ${words(10, 'doing')}.`, `It’s important to reflect ${words(10, 'back')}.`,
+      `Clarity of intent ${words(10, 'matters')}.`, `It is a reminder that ${words(10, 'focus')}.`,
+    ]
+    expect(set.map(fillerCount)).toEqual([1, 1, 0, 1])
+    expect(commentProblems(set, 'The post')).toContain(
+      'comments 1, 2, 4 use stock lines such as "It\'s easy to", "It\'s important to", "It\'s essential to" 3 times; use one at most in the whole set, and say the point directly')
+    expect(commentProblems([set[0], set[2]], 'The post').filter((p) => p.includes('stock'))).toEqual([])
+  })
+
+  it('counts stock lines already under the post when rewriting or adding', () => {
+    expect(commentProblems([`It's essential to plan ${words(10, 'ahead')}.`], 'The post', { others: [`It's easy to forget ${words(10, 'this')}.`] }))
+      .toContain('it uses a stock line such as "It\'s easy to", "It\'s important to", "It\'s essential to", and the set already has one; say the point directly')
+    expect(fillerCount('Its easy fix is a written reason.')).toBe(0)
+  })
+
+  it('tells the AI the stock-line rule in every comment task', () => {
+    expect(buildCommentsPrompt(null, 'idea', 'post', { count: 10 }).user)
+      .toContain('Stock lines: "It\'s easy to", "It\'s important to", "It\'s essential to", "It\'s a reminder that", "It\'s not just about" and lines like them may appear at most once in the whole set of comments.')
+  })
+
+  it('tells the AI how many questions the task may use', () => {
+    expect(buildCommentsPrompt(null, 'idea', 'post', { count: 10, questions: 3 }).user)
+      .toContain('Questions allowed: at most 3 of these comments may ask a question')
+    expect(buildCommentsPrompt(null, 'idea', 'post', { count: 5, existing: ['One?', 'Two?'], questions: 0 }).user)
+      .toContain('Questions allowed: none.')
+    expect(buildCommentsPrompt(null, 'idea', 'post', { rewrite: 2, current: 'Old', others: ['A?'], questions: 0 }).user)
+      .toContain('Questions allowed: none.')
+    expect(buildCommentsPrompt(null, 'idea', 'post', { rewrite: 2, current: 'Old', others: [] }).user).not.toContain('Questions allowed')
+  })
+
   it('checks a rewritten comment against the opening of the others', () => {
     expect(commentProblems(['The truth is that nobody reads a PRD twice before building.'], 'The post', { others: ['The truth is simple: write it down.'] }))
       .toContain('it opens the same way as another comment ("the truth")')
@@ -365,5 +431,35 @@ describe('follow-up comments', () => {
     expect(parseOneComment('{"comment":"From JSON."}')).toBe('From JSON.')
     expect(parseOneComment('{"comments":["First of a list."]}')).toBe('First of a list.')
     expect(parseOneComment('{"comment":""}')).toBeNull()
+  })
+})
+
+describe('publish automatically: the quality process (HPD-215)', () => {
+  const profile = { onboarding: { approval: 'publish-automatically' } }
+
+  it('new automatic drafts get the quality process and a "hold" field; nothing else does', () => {
+    const auto = buildPrompt(profile, 'My idea', undefined, undefined, undefined, ['linkedin'], [], true)
+    expect(auto.system).toContain(AUTO_QUALITY)
+    expect(auto.system).toContain('{"linkedin":"The complete final LinkedIn draft.","hold":""}')
+    const plain = buildPrompt(profile, 'My idea', undefined, undefined, undefined, ['linkedin'], [])
+    expect(plain.system).not.toContain('AUTOMATIC PUBLISHING QUALITY PROCESS')
+    expect(plain.system).not.toContain('"hold"')
+    // A rewrite is never the automatic first draft.
+    const rewrite = buildPrompt(profile, 'My idea', { platform: 'linkedin', guidance: 'shorter', current: 'Old' }, undefined, undefined, ['linkedin'], [], true)
+    expect(rewrite.system).not.toContain('AUTOMATIC PUBLISHING QUALITY PROCESS')
+  })
+
+  it('the owner\'s steps are thought through, and the answer is ONE post', () => {
+    for (const step of ['five possible openings', 'lose interest', 'genuine, defensible view', 'three biggest doubts', 'Grade 5', 'Never manufacture statistics', 'Final check']) {
+      expect(AUTO_QUALITY).toContain(step)
+    }
+    expect(AUTO_QUALITY).toContain('Do not write the steps, the alternatives or your notes in the answer. The answer is one finished post.')
+  })
+
+  it('reads the hold reason, and treats anything missing or unreadable as "go ahead"', () => {
+    expect(parseHold('{"linkedin":"Post","hold":"Check the 40% figure."}')).toBe('Check the 40% figure.')
+    expect(parseHold('{"linkedin":"Post","hold":""}')).toBe('')
+    expect(parseHold('{"linkedin":"Post"}')).toBe('')
+    expect(parseHold('not json')).toBe('')
   })
 })

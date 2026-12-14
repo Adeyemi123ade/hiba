@@ -44,3 +44,21 @@ describe('next posting slot', () => {
     expect(nextPostingSlot({ now: new Date(), postingTime: 'soon', timeZone: 'UTC', busy: [] })).toBeNull()
   })
 })
+
+describe('candidate slots (HPD-215)', () => {
+  it('lists the next free preferred days in order, one per day, skipping busy days', async () => {
+    const { candidateSlots } = await import('./auto-schedule')
+    const now = new Date('2026-12-13T05:00:00Z') // 09:00 in Dubai
+    const busy = [new Date('2026-12-14T06:00:00Z')] // the 14th already has a post
+    const slots = candidateSlots({ now, postingTime: '10:00', timeZone: 'Asia/Dubai', busy }, 3)
+    expect(slots.map((s) => dayIn(s, 'Asia/Dubai'))).toEqual(['2026-12-13', '2026-12-15', '2026-12-16'])
+    expect(slots[0].toISOString()).toBe('2026-12-13T06:00:00.000Z')
+  })
+
+  it('keeps to the preferred weekdays', async () => {
+    const { candidateSlots } = await import('./auto-schedule')
+    const now = new Date('2026-12-13T05:00:00Z') // Sunday
+    const slots = candidateSlots({ now, postingTime: '10:00', timeZone: 'Asia/Dubai', busy: [], days: ['mon', 'wed'] }, 3)
+    expect(slots.map((s) => dayIn(s, 'Asia/Dubai'))).toEqual(['2026-12-14', '2026-12-16', '2026-12-21'])
+  })
+})

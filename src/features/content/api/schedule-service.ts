@@ -80,6 +80,20 @@ export const formatWhen = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 /**
+ * Publish automatically (HPD-215): the database takes the first of these times whose day has no
+ * other scheduled post (one person at a time, so two devices never take the same day) and moves
+ * the draft straight to Scheduled. Returns the time taken, or null if none was free.
+ */
+export async function scheduleNextFree(postId: string, slots: Date[], timeZone: string): Promise<string | null> {
+  if (offline()) throw new ScheduleError('offline')
+  const { data, error } = await supabase.rpc('schedule_post_auto', {
+    p_post: postId, p_slots: slots.map((s) => s.toISOString()), p_zone: timeZone,
+  })
+  if (error) throw toError(error)
+  return typeof data === 'string' ? data : null
+}
+
+/**
  * Schedules an approved (or failed) post, or moves an already scheduled one.
  * Returns the saved time. Only LinkedIn posts can be scheduled.
  */

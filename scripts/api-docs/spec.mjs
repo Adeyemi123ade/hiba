@@ -202,6 +202,7 @@ export const spec = {
           '| `{ mode: "info" }` | Version and features of this function (no AI; answers with just the apikey, no login needed) | `{ version, features }` |',
           '| `{ ideaId }` | First drafts for an idea (new drafts are LinkedIn only) | `{ posts }` |',
           '| `{ ideaId, platforms: ["linkedin"] }` | Same, for the platforms asked | `{ posts }` |',
+          '| `{ ideaId, auto: true }` | First drafts in "Publish automatically" mode (HPD-215): written with the quality process. Used only if the saved setting is automatic; then the answer has `auto: true` and `hold` (why the AI held the LinkedIn post for the person, saved as Needs review; empty = ready to schedule) | `{ posts, auto, hold }` |',
           '| `{ ideaId, platform, guidance }` | Rewrite one draft with your instruction (max 300 characters) | `{ posts }` |',
           '| `{ ideaId, mode: "angles" }` | Suggest angles for the idea | `{ angles }` |',
           '| `{ ideaId, angleId }` | Rewrite the drafts from a chosen angle | `{ posts }` |',
@@ -516,6 +517,13 @@ export const spec = {
       body: { type: 'object', required: ['p_post_id'], properties: { p_post_id: uuid } }, example: { p_post_id: '00000000-0000-4000-8000-000000000003' }, result: nullable({ type: 'string' }),
     }),
     ...rpc({
+      name: 'schedule_post_auto', summary: 'Schedule an automatic post on the next free day',
+      description: 'For "Publish automatically" (HPD-215): takes the first of the given times whose day (in `p_zone`) has no other scheduled post, and moves my LinkedIn draft (or approved post) straight to Scheduled at that time. One person at a time, so two devices never take the same day. Returns the time taken, or null when none was free (nothing changes). A held post (Needs review) is never scheduled here.',
+      body: { type: 'object', required: ['p_post', 'p_slots', 'p_zone'], properties: { p_post: uuid, p_slots: { type: 'array', items: { type: 'string', format: 'date-time' } }, p_zone: { type: 'string', description: 'IANA time zone, for example Asia/Dubai.' } } },
+      example: { p_post: '00000000-0000-4000-8000-000000000003', p_slots: ['2026-12-14T05:00:00Z', '2026-12-15T05:00:00Z'], p_zone: 'Asia/Dubai' },
+      result: nullable({ type: 'string', format: 'date-time' }),
+    }),
+    ...rpc({
       name: 'delete_saved_idea', summary: 'Delete a saved idea', description: 'Deletes one of your saved ideas that has no posts. Returns true when deleted.',
       body: { type: 'object', required: ['p_idea'], properties: { p_idea: uuid } }, result: { type: 'boolean' },
     }),
@@ -599,7 +607,7 @@ export const spec = {
       PostgrestError: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' }, details: nullable({ type: 'string' }), hint: nullable({ type: 'string' }) } },
       AuthError: { type: 'object', properties: { error: { type: 'string' }, error_description: { type: 'string' }, code: { type: ['integer', 'string'] }, msg: { type: 'string' } } },
       StorageError: { type: 'object', properties: { statusCode: { type: 'string' }, error: { type: 'string' }, message: { type: 'string' } } },
-      FunctionInfo: { type: 'object', properties: { version: { type: 'integer' }, features: { type: 'array', items: { type: 'string' } } }, example: { version: 5, features: ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add'] } },
+      FunctionInfo: { type: 'object', properties: { version: { type: 'integer' }, features: { type: 'array', items: { type: 'string' } } }, example: { version: 6, features: ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish'] } },
       OkResult: { type: 'object', properties: { ok: { const: true } } },
 
       // ---------- auth
@@ -622,10 +630,11 @@ export const spec = {
           postId: { ...uuid, description: 'mode comments: the LinkedIn post.' },
           count: { type: ['integer', 'string'], minimum: 1, maximum: 10, description: 'mode comments: how many (5 to 10; with add, 1 or more up to a total of 10).' },
           add: { type: 'boolean', description: 'mode comments: add to the existing ones instead of replacing drafts.' },
+          auto: { type: 'boolean', description: 'New drafts in "Publish automatically" mode: use the quality process (ignored unless the saved setting is automatic).' },
           commentId: { ...uuid, description: 'mode comment: the comment to rewrite.' },
         },
       },
-      DraftsResult: { type: 'object', properties: { posts: { type: 'array', items: ref('Post') } } },
+      DraftsResult: { type: 'object', properties: { posts: { type: 'array', items: ref('Post') }, auto: { type: 'boolean', description: 'Only with auto: the quality process was used.' }, hold: { type: 'string', description: 'Only with auto: why the post waits for the person (empty = ready to schedule).' } } },
       AnglesResult: { type: 'object', properties: { angles: { type: 'array', items: ref('Angle') } } },
       CommentsResult: { type: 'object', properties: { comments: { type: 'array', items: ref('PostComment') } } },
       TranscribeRequest: { type: 'object', required: ['audio'], properties: { audio: { type: 'string', format: 'binary', description: 'The recording (webm, ogg, mp4, m4a, mp3, wav), up to 10 MB.' }, seconds: { type: 'number', minimum: 0, maximum: 330, description: 'Length in seconds, for the cost record.' } } },

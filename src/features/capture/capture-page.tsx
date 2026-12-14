@@ -30,12 +30,12 @@ import { ALLOWANCES_KEY, useDraftPlatforms } from '@/features/content/use-allowa
 import { useProfile } from '@/features/onboarding/use-profile'
 import { readPrefs } from '@/features/onboarding/steps'
 import { canTakeBack, fetchLinkedInConnection, isExpired } from '@/features/linkedin/linkedin-service'
-import { fetchCalendarPosts, formatWhen, schedulePost } from '@/features/content/api/schedule-service'
-import { AUTO_PUBLISH, nextPostingSlot } from '@/features/content/auto-schedule'
+import { fetchCalendarPosts, formatWhen, scheduleNextFree } from '@/features/content/api/schedule-service'
+import { AUTO_PUBLISH, candidateSlots } from '@/features/content/auto-schedule'
 import { DeletePostDialog } from '@/features/library/delete-post-dialog'
 import { clearCaptureDraft, loadCaptureDraft, saveCaptureDraft } from '@/features/capture/capture-draft'
 import {
-  SAVED_IDEAS_KEY, deleteSavedIdea, saveIdeaForLater, AWAITING_REVIEW, ContentError, ERROR_TEXT, IDEA_MAX, PLATFORMS, STATUS_LABELS, approvePost, countText, lengthCheck, cleanIdea, fetchIdea, generateDrafts, saveIdea,
+  SAVED_IDEAS_KEY, deleteSavedIdea, saveIdeaForLater, AWAITING_REVIEW, ContentError, ERROR_TEXT, IDEA_MAX, PLATFORMS, STATUS_LABELS, approvePost, countText, lengthCheck, cleanIdea, fetchIdea, generateAutoDrafts, generateDrafts, saveIdea,
   restoreVersion, savePostBody, archivePost, restorePost, wasPublished, type ContentErrorCode, type Platform, type Post, type PostVersion,
 } from '@/features/content/api/content-service'
 import { showSuccess } from '@/components/ui/show-success'
@@ -65,22 +65,25 @@ function countLabel(platform: Platform, body: string) {
 }
 
 /**
- * Publish automatically (HPD-163): after Approve, put the LinkedIn post on the calendar at the
- * preferred posting time, on the next free day. If that cannot happen, the post stays Approved.
+ * Publish automatically: puts the LinkedIn post on the calendar at the preferred posting time, on the
+ * next free day. HPD-215: a new automatic draft goes straight from Draft to Scheduled (no Approve);
+ * HPD-163: a post approved by hand in this mode is scheduled the same way. The database claims the
+ * day, so two devices never take the same one. If it cannot happen, the post stays as it was.
  */
-async function autoSchedule(postId: string, workingPrefs: string | string[] | undefined): Promise<{ at?: string; note: string }> {
+async function autoSchedule(postId: string, workingPrefs: string | string[] | undefined, draft = false): Promise<{ at?: string; note: string }> {
+  const stays = draft ? ' It is saved in your drafts.' : ''
   try {
     const connection = await fetchLinkedInConnection()
-    if (!connection || isExpired(connection)) return { note: 'Connect LinkedIn in Settings to schedule approved posts automatically.' }
+    if (!connection || isExpired(connection)) return { note: `Connect LinkedIn in Settings so Hiba can schedule your posts automatically.${stays}` }
     const prefs = readPrefs(workingPrefs)
     const busy = (await fetchCalendarPosts(0))
       .filter((p) => p.status === 'scheduled' && p.scheduled_for).map((p) => new Date(p.scheduled_for!))
-    const slot = nextPostingSlot({ now: new Date(), postingTime: prefs.postingTime, timeZone: prefs.timezone, busy, days: prefs.postingDays })
-    if (!slot) return { note: 'It could not be scheduled automatically. Choose a time below.' }
-    const at = await schedulePost(postId, slot)
+    const slots = candidateSlots({ now: new Date(), postingTime: prefs.postingTime, timeZone: prefs.timezone, busy, days: prefs.postingDays })
+    const at = slots.length ? await scheduleNextFree(postId, slots, prefs.timezone) : null
+    if (!at) return { note: draft ? 'It could not be scheduled automatically. It is saved in your drafts.' : 'It could not be scheduled automatically. Choose a time below.' }
     return { at, note: `Scheduled for ${formatWhen(at)}, your next preferred day and time.` }
   } catch {
-    return { note: 'It could not be scheduled automatically. Choose a time below.' }
+    return { note: draft ? 'It could not be scheduled automatically. It is saved in your drafts.' : 'It could not be scheduled automatically. Choose a time below.' }
   }
 }
 
@@ -92,6 +95,8 @@ export function CapturePage() {
   // Follow-up comments are on unless switched off in Settings.
   const { data: profile } = useProfile(userId)
   const followUps = profile?.onboarding?.followUpComments !== 'off'
+  // HPD-215: "Publish automatically" writes, then schedules, without Approve.
+  const automatic = profile?.onboarding?.approval === AUTO_PUBLISH
   const [params, setParams] = useSearchParams()
   const ideaParam = params.get('idea')
   // HPD-171: opened from Posts > Saved ideas. It leaves that list once posts are drafted from it.
@@ -159,8 +164,11 @@ export function CapturePage() {
   const editActiveRef = useRef<((change: Partial<Pick<Post, 'title' | 'body'>>) => void) | null>(null)
 
   const [voiceSlow, setVoiceSlow] = useState(false)
+  // HPD-215 (owner, 13 Dec 2026): after Stop, once the recording is text, drafting starts by itself.
+  const draftAfterVoice = useRef(false)
   const speech = useSpeechInput(
     useCallback((heard: string) => {
+      draftAfterVoice.current = true
       setSource('voice')
       setFieldError(null)
       setText((t) => {
@@ -262,6 +270,16 @@ export function CapturePage() {
     if (!speech.transcribing) void queryClient.invalidateQueries({ queryKey: ALLOWANCES_KEY })
   }, [speech.transcribing, queryClient])
 
+  // HPD-215: the recording has become text in the idea box, so draft it now (the same as tapping
+  // Draft my post). A typed idea still needs that one tap; Hiba cannot know when typing is done.
+  useEffect(() => {
+    if (!draftAfterVoice.current || speech.listening || speech.transcribing || phase !== 'write') return
+    draftAfterVoice.current = false
+    void makePosts()
+    // Runs when the spoken text arrives; makePosts reads the latest idea text itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text, speech.listening, speech.transcribing, phase])
+
   // Moving to another page in Hiba after a save failed: ask before leaving.
   const blocker = useBlocker(saveState === 'failed')
 
@@ -299,7 +317,26 @@ export function CapturePage() {
         saveCaptureDraft(userId, { text: clean, ideaId: id })
       }
       // While Settings is still loading, the server uses the person's saved platforms itself.
-      const result = await generateDrafts(id, platforms.length ? { platforms } : undefined)
+      // HPD-215: in "Publish automatically" the post is written with the quality process, then goes
+      // straight onto the next free slot (no Approve), unless the AI held it for the person.
+      let result: Post[]
+      if (automatic) {
+        const out = await generateAutoDrafts(id, platforms)
+        result = out.posts
+        const linkedin = out.auto ? result.find((p) => p.platform === 'linkedin') : undefined
+        if (linkedin && out.hold) {
+          setAutoNote({ postId: linkedin.id, text: `Hiba held this post for you to check before it goes out: ${out.hold}` })
+        } else if (linkedin && AWAITING_REVIEW.includes(linkedin.status)) {
+          const auto = await autoSchedule(linkedin.id, profile?.onboarding?.workingPrefs, true)
+          if (auto.at) {
+            result = result.map((p) => (p.id === linkedin.id ? { ...p, status: 'scheduled', scheduled_for: auto.at! } : p))
+            queryClient.invalidateQueries({ queryKey: ['calendar'] })
+          }
+          setAutoNote({ postId: linkedin.id, text: auto.note })
+        }
+      } else {
+        result = await generateDrafts(id, platforms.length ? { platforms } : undefined)
+      }
       if (openedSavedId && openedSavedId !== id) void deleteSavedIdea(openedSavedId).catch(() => {})
       setOpenedSavedId(null)
       void queryClient.invalidateQueries({ queryKey: SAVED_IDEAS_KEY })
@@ -956,6 +993,11 @@ export function CapturePage() {
               )}
             </div>
           ) : (
+            <>
+            {/* HPD-215: why an automatic post is still in drafts (held by the AI, or not scheduled). */}
+            {autoNote?.postId === active.id && (
+              <p role="status" className="mt-4 text-sm text-[var(--color-text-primary)]">{autoNote.text}</p>
+            )}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
               <RewriteBox
                 key={active.id}
@@ -972,6 +1014,7 @@ export function CapturePage() {
                 </button>
               </div>
             </div>
+            </>
           )}
           {copied === 'failed' && (
             <p role="alert" className="mt-2 text-sm text-[var(--color-error)]">
