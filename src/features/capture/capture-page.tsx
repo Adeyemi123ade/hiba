@@ -25,6 +25,7 @@ import { IMAGE_MAX_COUNT, imageFields, imagesOf } from '@/features/content/api/i
 import { AngleChooser } from '@/features/capture/angle-chooser'
 import { TopicStarters } from '@/features/capture/topic-starters'
 import { CommentsPanel } from '@/features/capture/comments-panel'
+import { COMMENTS_MAX, approveComments, generateComments } from '@/features/content/api/comments-service'
 import { LeftToday } from '@/features/content/left-today'
 import { ALLOWANCES_KEY, useDraftPlatforms } from '@/features/content/use-allowances'
 import { useProfile } from '@/features/onboarding/use-profile'
@@ -283,6 +284,19 @@ export function CapturePage() {
   // Moving to another page in Hiba after a save failed: ask before leaving.
   const blocker = useBlocker(saveState === 'failed')
 
+  /**
+   * HPD-218: an automatic post's follow-up comments, written and approved here when the server could
+   * not fit them into the drafting request. If this fails, the person can still write them on the post.
+   */
+  async function autoComments(ideaId: string, postId: string) {
+    try {
+      const written = await generateComments(ideaId, postId, COMMENTS_MAX)
+      await approveComments(written.filter((c) => c.status === 'draft').map((c) => c.id))
+    } catch { /* the comments panel offers to write them */ }
+    void queryClient.invalidateQueries({ queryKey: ['comments', postId] })
+    void queryClient.invalidateQueries({ queryKey: ALLOWANCES_KEY })
+  }
+
   async function makePosts() {
     if (speech.listening || speech.transcribing) {
       setFieldError('Finish your recording first: tap stop, then check the text below.')
@@ -333,6 +347,9 @@ export function CapturePage() {
             queryClient.invalidateQueries({ queryKey: ['calendar'] })
           }
           setAutoNote({ postId: linkedin.id, text: auto.note })
+          // HPD-218: its follow-up comments, approved so they go out after it. The server writes them
+          // with the post; if it ran out of time, they are written here in the background.
+          if (followUps && !out.comments) void autoComments(id, linkedin.id)
         }
       } else {
         result = await generateDrafts(id, platforms.length ? { platforms } : undefined)
@@ -1062,7 +1079,7 @@ export function CapturePage() {
         </Card>
 
         {ideaId && active.platform === 'linkedin' && active.body.trim() && active.status !== 'archived' && (
-          <CommentsPanel key={active.id} ideaId={ideaId} postId={active.id} online={online} enabled={followUps} postStatus={active.status} postUrl={active.external_url ?? null} />
+          <CommentsPanel key={active.id} ideaId={ideaId} postId={active.id} online={online} enabled={followUps} postStatus={active.status} postUrl={active.external_url ?? null} automatic={automatic} />
         )}
 
         {/* Owner, 5 Dec 2026 (HPD-188): another angle (one at a time), keep the idea, or start a new one. */}

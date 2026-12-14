@@ -272,7 +272,7 @@ paths:
       security:
         - apikey: []
           bearerAuth: []
-      description: "One endpoint with several **modes**, chosen by the body. Pick an example in the dropdown.\n\n| Body | What it does | Answer |\n|---|---|---|\n| `{ mode: \"info\" }` | Version and features of this function (no AI; answers with just the apikey, no login needed) | `{ version, features }` |\n| `{ ideaId }` | First drafts for an idea (new drafts are LinkedIn only) | `{ posts }` |\n| `{ ideaId, platforms: [\"linkedin\"] }` | Same, for the platforms asked | `{ posts }` |\n| `{ ideaId, auto: true }` | First drafts in \"Publish automatically\" mode (HPD-215): written with the quality process. Used only if the saved setting is automatic; then the answer has `auto: true` and `hold` (why the AI held the LinkedIn post for the person, saved as Needs review; empty = ready to schedule) | `{ posts, auto, hold }` |\n| `{ ideaId, platform, guidance }` | Rewrite one draft with your instruction (max 300 characters) | `{ posts }` |\n| `{ ideaId, mode: \"angles\" }` | Suggest angles for the idea | `{ angles }` |\n| `{ ideaId, angleId }` | Rewrite the drafts from a chosen angle | `{ posts }` |\n| `{ ideaId, mode: \"comments\", postId, count }` | Write 5 to 10 follow-up comments for a LinkedIn post (replaces drafts) | `{ comments }` |\n| `{ ideaId, mode: \"comments\", postId, count, add: true }` | Add only the missing comments (total max 10) | `{ comments }` |\n| `{ ideaId, mode: \"comment\", commentId }` | Rewrite one comment | `{ comments }` |\n\nUses the person's voice profile, past change requests and writing sample. Each mode counts against its daily allowance (`draft`, `rewrite`, `angles`, `comments`, `comment_rewrite`)."
+      description: "One endpoint with several **modes**, chosen by the body. Pick an example in the dropdown.\n\n| Body | What it does | Answer |\n|---|---|---|\n| `{ mode: \"info\" }` | Version and features of this function (no AI; answers with just the apikey, no login needed) | `{ version, features }` |\n| `{ ideaId }` | First drafts for an idea (new drafts are LinkedIn only) | `{ posts }` |\n| `{ ideaId, platforms: [\"linkedin\"] }` | Same, for the platforms asked | `{ posts }` |\n| `{ ideaId, auto: true }` | First drafts in \"Publish automatically\" mode (HPD-215): written with the quality process. Used only if the saved setting is automatic; then the answer has `auto: true` and `hold` (why the AI held the LinkedIn post for the person, saved as Needs review; empty = ready to schedule). A post that is not held also gets its follow-up comments (10, approved, posted after it; HPD-218) when follow-up comments are on: `comments` says how many were saved | `{ posts, auto, hold, comments }` |\n| `{ ideaId, platform, guidance }` | Rewrite one draft with your instruction (max 300 characters) | `{ posts }` |\n| `{ ideaId, mode: \"angles\" }` | Suggest angles for the idea | `{ angles }` |\n| `{ ideaId, angleId }` | Rewrite the drafts from a chosen angle | `{ posts }` |\n| `{ ideaId, mode: \"comments\", postId, count }` | Write 5 to 10 follow-up comments for a LinkedIn post (replaces drafts) | `{ comments }` |\n| `{ ideaId, mode: \"comments\", postId, count, add: true }` | Add only the missing comments (total max 10) | `{ comments }` |\n| `{ ideaId, mode: \"comment\", commentId }` | Rewrite one comment | `{ comments }` |\n\nUses the person's voice profile, past change requests and writing sample. Each mode counts against its daily allowance (`draft`, `rewrite`, `angles`, `comments`, `comment_rewrite`)."
       requestBody:
         required: true
         content:
@@ -3833,7 +3833,7 @@ components:
           items:
             type: "string"
       example:
-        version: 6
+        version: 7
         features:
           - "comments"
           - "comment-status"
@@ -3843,6 +3843,7 @@ components:
           - "brand-core"
           - "comments-add"
           - "auto-publish"
+          - "auto-comments"
     OkResult:
       type: "object"
       properties:
@@ -3983,6 +3984,9 @@ components:
         hold:
           type: "string"
           description: "Only with auto: why the post waits for the person (empty = ready to schedule)."
+        comments:
+          type: "integer"
+          description: "Only with auto: approved follow-up comments saved for the LinkedIn post (0 = none yet; the app then writes them)."
     AnglesResult:
       type: "object"
       properties:

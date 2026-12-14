@@ -202,7 +202,7 @@ export const spec = {
           '| `{ mode: "info" }` | Version and features of this function (no AI; answers with just the apikey, no login needed) | `{ version, features }` |',
           '| `{ ideaId }` | First drafts for an idea (new drafts are LinkedIn only) | `{ posts }` |',
           '| `{ ideaId, platforms: ["linkedin"] }` | Same, for the platforms asked | `{ posts }` |',
-          '| `{ ideaId, auto: true }` | First drafts in "Publish automatically" mode (HPD-215): written with the quality process. Used only if the saved setting is automatic; then the answer has `auto: true` and `hold` (why the AI held the LinkedIn post for the person, saved as Needs review; empty = ready to schedule) | `{ posts, auto, hold }` |',
+          '| `{ ideaId, auto: true }` | First drafts in "Publish automatically" mode (HPD-215): written with the quality process. Used only if the saved setting is automatic; then the answer has `auto: true` and `hold` (why the AI held the LinkedIn post for the person, saved as Needs review; empty = ready to schedule). A post that is not held also gets its follow-up comments (10, approved, posted after it; HPD-218) when follow-up comments are on: `comments` says how many were saved | `{ posts, auto, hold, comments }` |',
           '| `{ ideaId, platform, guidance }` | Rewrite one draft with your instruction (max 300 characters) | `{ posts }` |',
           '| `{ ideaId, mode: "angles" }` | Suggest angles for the idea | `{ angles }` |',
           '| `{ ideaId, angleId }` | Rewrite the drafts from a chosen angle | `{ posts }` |',
@@ -607,7 +607,7 @@ export const spec = {
       PostgrestError: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' }, details: nullable({ type: 'string' }), hint: nullable({ type: 'string' }) } },
       AuthError: { type: 'object', properties: { error: { type: 'string' }, error_description: { type: 'string' }, code: { type: ['integer', 'string'] }, msg: { type: 'string' } } },
       StorageError: { type: 'object', properties: { statusCode: { type: 'string' }, error: { type: 'string' }, message: { type: 'string' } } },
-      FunctionInfo: { type: 'object', properties: { version: { type: 'integer' }, features: { type: 'array', items: { type: 'string' } } }, example: { version: 6, features: ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish'] } },
+      FunctionInfo: { type: 'object', properties: { version: { type: 'integer' }, features: { type: 'array', items: { type: 'string' } } }, example: { version: 7, features: ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments'] } },
       OkResult: { type: 'object', properties: { ok: { const: true } } },
 
       // ---------- auth
@@ -634,7 +634,7 @@ export const spec = {
           commentId: { ...uuid, description: 'mode comment: the comment to rewrite.' },
         },
       },
-      DraftsResult: { type: 'object', properties: { posts: { type: 'array', items: ref('Post') }, auto: { type: 'boolean', description: 'Only with auto: the quality process was used.' }, hold: { type: 'string', description: 'Only with auto: why the post waits for the person (empty = ready to schedule).' } } },
+      DraftsResult: { type: 'object', properties: { posts: { type: 'array', items: ref('Post') }, auto: { type: 'boolean', description: 'Only with auto: the quality process was used.' }, hold: { type: 'string', description: 'Only with auto: why the post waits for the person (empty = ready to schedule).' }, comments: { type: 'integer', description: 'Only with auto: approved follow-up comments saved for the LinkedIn post (0 = none yet; the app then writes them).' } } },
       AnglesResult: { type: 'object', properties: { angles: { type: 'array', items: ref('Angle') } } },
       CommentsResult: { type: 'object', properties: { comments: { type: 'array', items: ref('PostComment') } } },
       TranscribeRequest: { type: 'object', required: ['audio'], properties: { audio: { type: 'string', format: 'binary', description: 'The recording (webm, ogg, mp4, m4a, mp3, wav), up to 10 MB.' }, seconds: { type: 'number', minimum: 0, maximum: 330, description: 'Length in seconds, for the cost record.' } } },

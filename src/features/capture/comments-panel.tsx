@@ -59,13 +59,15 @@ function dueText(dueAt: string, now: number) {
  * comment stops the sequence (never skipped silently) and can be retried. Posting is done by Hiba's
  * background publisher, so it carries on when this page, the browser or the laptop is closed.
  */
-export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, postUrl }: {
+export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, postUrl, automatic = false }: {
   ideaId: string
   postId: string
   online: boolean
   enabled: boolean
   postStatus: PostStatus
   postUrl?: string | null
+  /** "Publish automatically" (HPD-218): an edit keeps an approved comment approved, so it still goes out. */
+  automatic?: boolean
 }) {
   const queryClient = useQueryClient()
   const key = ['comments', postId]
@@ -225,11 +227,15 @@ export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, pos
     if (text.length > COMMENT_MAX_CHARS) return setEditError(`Please keep a comment under ${COMMENT_MAX_CHARS} characters.`)
     setEditError(null)
     const id = editing.id
+    // Saving sends an approved comment back to draft (database rule). In automatic mode it is approved
+    // again straight away, so the person's edit still goes out with the post (HPD-218).
+    const keep = automatic && comments.find((c) => c.id === id)?.status === 'approved'
     await run(async () => {
       await updateComment(id, { body: text })
+      if (keep) await approveComments([id])
       await refresh()
       setEditing(null)
-    }, id, 'Comment saved. If it was approved, approve it again to post it.')
+    }, id, keep ? 'Comment saved. It goes out after your post.' : 'Comment saved. If it was approved, approve it again to post it.')
   }
 
   // Approve every ticked draft. If the post is already live, Hiba starts posting them straight away
@@ -431,7 +437,7 @@ export function CommentsPanel({ ideaId, postId, online, enabled, postStatus, pos
                       <p id={`comment-count-${c.id}`} className={clsx('flex flex-wrap items-center gap-1 text-xs', editing.text.length > COMMENT_MAX_CHARS ? 'text-red-700' : 'text-[var(--color-text-secondary)]')}>
                         {editing.text.trim() ? editing.text.trim().split(/\s+/).length : 0} words · {editing.text.length} characters
                       </p>
-                      {c.status === 'approved' && <p className="text-xs text-amber-800">Saving a change sends this comment back to draft. Approve it again to post it.</p>}
+                      {c.status === 'approved' && !automatic && <p className="text-xs text-amber-800">Saving a change sends this comment back to draft. Approve it again to post it.</p>}
                       {editError && <p role="alert" className="mt-1 text-sm text-red-700">{editError}</p>}
                       <div className="mt-2 flex flex-wrap gap-2">
                         <button type="button" className={primaryBtn} onClick={saveEdit} disabled={!online || working !== null}>{working === c.id ? 'Saving...' : 'Save'}</button>
