@@ -1390,6 +1390,13 @@ const lower = (t: string) => t.toLowerCase().replace(/[’‘]/g, "'")
 const STEP_RE = /^(\p{Extended_Pictographic}|[✓✔➜→▪►])/u
 const LIST_RE = /^([-*•–]|\d+[.)])\s+/
 const EMOJI_ALL = /\p{Extended_Pictographic}/gu
+/**
+ * Stock "It's ..." lines such as "It's easy to", "It's important to", "It's a reminder that" (owner,
+ * 14 Dec 2026, HPD-216): fine once in a while, never as a habit, so at most one in a set of comments.
+ */
+const IT_IS_FILLER = /\bit(?:'s| is) (?:easy|important|essential|crucial|vital|key|a reminder|a good time|not just|not only|interesting|fascinating)\b/g
+export const FILLER_EXAMPLES = ["It's easy to", "It's important to", "It's essential to", "It's a reminder that", "It's not just about"]
+export const fillerCount = (c: string) => lower(c).match(IT_IS_FILLER)?.length ?? 0
 /** The first two words, to spot comments that all open the same way. */
 const opening = (c: string) => lower(c).replace(/^[^\p{L}\p{N}]+/u, '').split(/\s+/).slice(0, 2).join(' ').replace(/[^\p{L}\p{N}' ]/gu, '')
 
@@ -1454,6 +1461,13 @@ export function commentProblems(list: string[], postText: string, opts: { own?: 
   const questions = list.filter(asksQuestion).length
   if (list.length > 1 && questions > questionLimit(list.length)) {
     problems.push(`the set has ${questions} questions; use at most ${questionLimit(list.length)}, only where they move the discussion forward`)
+  }
+  const fillerAt = list.flatMap((c, i) => (fillerCount(c) ? [i + 1] : []))
+  const fillers = (opts.others ?? []).reduce((n, o) => n + fillerCount(o), 0) + list.reduce((n, c) => n + fillerCount(c), 0)
+  if (fillers > 1 && fillerAt.length) {
+    problems.push(list.length === 1
+      ? `it uses a stock line such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}, and the set already has one; say the point directly`
+      : `comments ${fillerAt.join(', ')} use stock lines such as ${quoted(FILLER_EXAMPLES.slice(0, 3))} ${fillers} times; use one at most in the whole set, and say the point directly`)
   }
   if (list.length >= 3 && list.every((c) => EMOJI_RE.test(c))) {
     problems.push('every comment uses an emoji; use them in only a few, where they fit')
@@ -2086,6 +2100,8 @@ Preserve the existing application output contract and input structure.`
     '',
     `Their LinkedIn post:\n<post>\n${post}\n</post>`,
     '',
+    `Stock lines: ${quoted(FILLER_EXAMPLES)} and lines like them may appear at most once in the whole set of comments. Say the point directly instead.`,
+    '',
     rewriting
       ? [
           'Task type: rewriting one comment',
@@ -2449,6 +2465,17 @@ async function handle(req: Request, run: Run): Promise<Response> {
     run.postId = commentPost.id
     // Supabase stops a function after 150 seconds: only start another AI call if it can finish in time.
     const timeLeft = () => REQUEST_BUDGET_MS - (Date.now() - startedAt)
+    // Last pass for stock "It's ..." lines the AI kept after its retry (HPD-216): only those sentences
+    // are rewritten, in one call. A rewrite is used only if it fixed the line without adding a question.
+    const fixStockLines = async (items: string[]): Promise<string[]> => {
+      if (!items.length || timeLeft() <= COMMENT_CALL_MS) return items
+      const system = `You edit LinkedIn comments written by the author of a post. In each comment below, rewrite only the sentence that uses a stock line such as ${quoted(FILLER_EXAMPLES)}, so it states the point directly, in the same voice. Keep every other sentence exactly as it is. Do not add a question, hashtags or em dashes. Return the comments in the same order, separated by a line containing only ---, with nothing else.`
+      const answer = await askOpenAIDetailed(key, system, items.map((c, i) => `(${i + 1})\n${c}`).join('\n\n---\n\n'),
+        { plainText: true, maxTokens: commentTokens(items.length), timeoutMs: COMMENT_CALL_MS, temperature: 0.4 })
+      const fixed = (parseComments(answer.text ?? '') ?? []).map((c) => c.replace(/^\(\d+\)\s*/, ''))
+      if (fixed.length !== items.length) return items
+      return items.map((c, i) => (!fillerCount(fixed[i]) && (asksQuestion(c) || !asksQuestion(fixed[i])) && countWords(fixed[i]) >= COMMENT_MIN_WORDS ? fixed[i] : c))
+    }
     const listComments = async () => {
       const { data, error } = await db.from('post_comments')
         .select('id, post_id, position, body, included, status, external_id, published_at, failure_reason, updated_at').eq('post_id', commentPost.id).order('position')
@@ -2478,6 +2505,7 @@ async function handle(req: Request, run: Run): Promise<Response> {
         next = dropQuestions(next)
         if (!next) { key.error = 'The rewritten comment was only a question, and the set has no question left'; return aiFail() }
       }
+      if (fillerCount(next) && others.some(fillerCount)) next = (await fixStockLines([next]))[0]
       const { error } = await db.from('post_comments').update({ body: next.slice(0, COMMENT_MAX_CHARS) }).eq('id', target.id)
       if (error) return fail(500, 'server_error', `Saving the comment failed: ${error.message}`)
       const comments = await listComments()
@@ -2508,6 +2536,20 @@ async function handle(req: Request, run: Run): Promise<Response> {
       const retry = parseComments((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text ?? '')
       const score = (l: string[]) => setProblems(l).length + tooMany(l).length + Math.abs(commentCount - l.length)
       if (retry && score(retry) < score(list)) list = retry
+    }
+    // Keep the first stock "It's ..." line in the set (counting those already under the post); fix the rest.
+    {
+      let seen = existing.reduce((n, c) => n + fillerCount(c), 0)
+      const extra = list.flatMap((c, i) => {
+        const n = fillerCount(c)
+        const over = seen + n > 1
+        seen += n
+        return n && over ? [i] : []
+      })
+      if (extra.length) {
+        const fixed = await fixStockLines(extra.map((i) => list![i]))
+        list = list.map((c, i) => (extra.includes(i) ? fixed[extra.indexOf(i)] : c))
+      }
     }
     if (addComments) {
       // Never save a copy of a comment that is already there.

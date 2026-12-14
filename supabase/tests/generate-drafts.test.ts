@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  AUTO_QUALITY, asksQuestion, dropQuestions, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  AUTO_QUALITY, asksQuestion, dropQuestions, fillerCount, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -310,6 +310,28 @@ describe('follow-up comments', () => {
   it('takes out question sentences in the middle and across lines', () => {
     expect(dropQuestions('The fix is simple. Why? Nobody reads the doc twice.\n\nWhat do you think?\nWrite the reason next to the decision every time.'))
       .toBe('The fix is simple. Nobody reads the doc twice.\n\nWrite the reason next to the decision every time.')
+  })
+
+  it('allows one stock "It\'s easy to" line in a set, not more (HPD-216)', () => {
+    const set = [
+      `It's easy to dream, but ${words(10, 'doing')}.`, `It’s important to reflect ${words(10, 'back')}.`,
+      `Clarity of intent ${words(10, 'matters')}.`, `It is a reminder that ${words(10, 'focus')}.`,
+    ]
+    expect(set.map(fillerCount)).toEqual([1, 1, 0, 1])
+    expect(commentProblems(set, 'The post')).toContain(
+      'comments 1, 2, 4 use stock lines such as "It\'s easy to", "It\'s important to", "It\'s essential to" 3 times; use one at most in the whole set, and say the point directly')
+    expect(commentProblems([set[0], set[2]], 'The post').filter((p) => p.includes('stock'))).toEqual([])
+  })
+
+  it('counts stock lines already under the post when rewriting or adding', () => {
+    expect(commentProblems([`It's essential to plan ${words(10, 'ahead')}.`], 'The post', { others: [`It's easy to forget ${words(10, 'this')}.`] }))
+      .toContain('it uses a stock line such as "It\'s easy to", "It\'s important to", "It\'s essential to", and the set already has one; say the point directly')
+    expect(fillerCount('Its easy fix is a written reason.')).toBe(0)
+  })
+
+  it('tells the AI the stock-line rule in every comment task', () => {
+    expect(buildCommentsPrompt(null, 'idea', 'post', { count: 10 }).user)
+      .toContain('Stock lines: "It\'s easy to", "It\'s important to", "It\'s essential to", "It\'s a reminder that", "It\'s not just about" and lines like them may appear at most once in the whole set of comments.')
   })
 
   it('tells the AI how many questions the task may use', () => {
