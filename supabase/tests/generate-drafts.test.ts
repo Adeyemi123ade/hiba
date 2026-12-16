@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  AUTO_QUALITY, asksQuestion, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  AUTO_QUALITY, asksQuestion, classicModel, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -509,5 +509,12 @@ describe('publish automatically: the quality process (HPD-215)', () => {
     expect(parseHold('{"linkedin":"Post","hold":""}')).toBe('')
     expect(parseHold('{"linkedin":"Post"}')).toBe('')
     expect(parseHold('not json')).toBe('')
+  })
+})
+
+describe('models (HPD-219)', () => {
+  it('sends a temperature and short limits only to the gpt-4o family and older; newer models get room to think', () => {
+    expect(['gpt-4o-mini', 'gpt-4o', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o-2024-08-06'].every(classicModel)).toBe(true)
+    expect(['gpt-5', 'gpt-5.2', 'o3', 'gpt-6.2'].some(classicModel)).toBe(false)
   })
 })

@@ -145,9 +145,14 @@ const RATE_LIMIT_PER_HOUR = 20
 const OPENAI_TIMEOUT_MS = 45_000
 /** One comment-writing call. Five short comments normally take 5 to 15 seconds. */
 const COMMENT_CALL_MS = 35_000
+/** The longest one comment call can take with the comment model: only start one if it can finish. */
+const commentWait = () => callTimeout({ timeoutMs: COMMENT_CALL_MS, model: COMMENT_MODEL })
 /** Stay well inside Supabase's 150-second limit for one request. */
 const REQUEST_BUDGET_MS = 120_000
-const MODEL = Deno.env.get('OPENAI_MODEL') ?? 'gpt-4o-mini'
+/** Used when no model is set, and whenever OpenAI does not know the model that is set. */
+const FALLBACK_MODEL = 'gpt-4o-mini'
+/** Writes posts. Set OPENAI_MODEL in Supabase secrets to the exact model name from the OpenAI account. */
+const MODEL = Deno.env.get('OPENAI_MODEL') || FALLBACK_MODEL
 /**
  * Follow-up comments can use a stronger model than drafts (HPD-219): set OPENAI_COMMENT_MODEL in the
  * Supabase secrets (for example gpt-4o). Not set: comments use the same model as drafts.
@@ -1628,7 +1633,7 @@ interface CommentWriter {
  */
 async function fixComments(w: CommentWriter, items: { text: string; notes: string[] }[]): Promise<string[]> {
   const texts = items.map((x) => x.text)
-  if (!items.length || w.timeLeft() <= COMMENT_CALL_MS) return texts
+  if (!items.length || w.timeLeft() <= commentWait()) return texts
   const system = `You wrote the LinkedIn post below, and these are some of your own follow-up comments under it. Rewrite each comment to fix the problems listed for it.
 
 - You are the author. Where you share a view, a decision or a lesson, say "I", "my" or "we". Never praise, thank or congratulate yourself, and never talk about yourself as "you" or "the author".
@@ -1664,7 +1669,7 @@ async function writeCommentSet(w: CommentWriter, count: number, existing: string
   const listOpts = { plainText: true, maxTokens: commentTokens(count), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE, model: COMMENT_MODEL }
   let answer = await askOpenAIDetailed(w.key, prompt.system, prompt.user, listOpts)
   let list = parseComments(answer.text ?? '')
-  if (!list && w.timeLeft() > COMMENT_CALL_MS) {
+  if (!list && w.timeLeft() > commentWait()) {
     // Timed out, empty or unreadable: ask once more before giving up.
     // Only the length: the reply holds the person's own words, which never belong in the logs (HPD-212).
     if (answer.text) console.error('Comments reply not usable', answer.text.length, 'characters')
@@ -1678,7 +1683,7 @@ async function writeCommentSet(w: CommentWriter, count: number, existing: string
   // The question count is judged on the whole set below (tooMany), not on the new comments alone.
   const setProblems = (l: string[]) => commentProblems(l, w.post, checkOpts).filter((p) => !p.startsWith('the set has '))
   const problems = [...setProblems(list), ...tooMany(list), ...(list.length < count ? [`you wrote ${list.length} comments instead of ${count}`] : [])]
-  if (problems.length && w.timeLeft() > COMMENT_CALL_MS) {
+  if (problems.length && w.timeLeft() > commentWait()) {
     const retry = parseComments((await askOpenAIDetailed(w.key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text ?? '')
     const score = (l: string[]) => setProblems(l).length + tooMany(l).length + Math.abs(count - l.length)
     if (retry && score(retry) < score(list)) list = retry
@@ -2326,42 +2331,72 @@ async function askOpenAIDetailed(key: AiMeter, system: string, user: string, opt
   return { text: second.text, reason: second.reason }
 }
 
+/** The gpt-4o family and older: they answer straight away and accept a temperature. */
+export const classicModel = (model: string) => /^gpt-(4o|4\.1|4-|3\.5)/.test(model)
+/** Models that refused a temperature in this running copy of the function. */
+const noTemperature = new Set<string>()
+
+/** How long one call may take: newer models think first, so they get twice as long (at most 110 s). */
+const callTimeout = (opts: AskOptions) =>
+  Math.min((opts.timeoutMs ?? OPENAI_TIMEOUT_MS) * (classicModel(opts.model ?? MODEL) ? 1 : 2), 110_000)
+
 async function askOnce(key: AiMeter, system: string, user: string, opts: AskOptions): Promise<{ text: string | null; reason: string; waitMs?: number }> {
-  const timeoutMs = opts.timeoutMs ?? OPENAI_TIMEOUT_MS
+  const timeoutMs = callTimeout(opts)
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   try {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    const model = opts.model ?? MODEL
+    const body: Record<string, unknown> = {
+      model,
+      // Newer models refuse max_tokens; every current chat model accepts max_completion_tokens (HPD-219).
+      // A model that thinks before answering spends part of this on thinking, so it gets more room.
+      max_completion_tokens: (opts.maxTokens ?? 4000) * (classicModel(model) ? 1 : 4),
+      ...(opts.plainText ? {} : {
+        response_format: opts.schema
+          ? { type: 'json_schema', json_schema: { name: opts.schema.name, strict: true, schema: opts.schema.schema } }
+          : { type: 'json_object' },
+      }),
+      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+    }
+    // Some newer models only accept their default temperature: it is left out for them.
+    if (classicModel(model) && !noTemperature.has(model)) body.temperature = opts.temperature ?? 0.6
+    const send = () => fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
       signal: ctrl.signal,
       headers: { Authorization: `Bearer ${key.key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: opts.model ?? MODEL,
-        temperature: opts.temperature ?? 0.6,
-        max_tokens: opts.maxTokens ?? 4000,
-        ...(opts.plainText ? {} : {
-          response_format: opts.schema
-            ? { type: 'json_schema', json_schema: { name: opts.schema.name, strict: true, schema: opts.schema.schema } }
-            : { type: 'json_object' },
-        }),
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-      }),
+      body: JSON.stringify(body),
     })
+    let res = await send()
+    if (res.status === 400 && 'temperature' in body) {
+      // The model refused the temperature: ask again without it, and remember that for this model.
+      const text = await res.clone().text()
+      if (/temperature/i.test(text)) {
+        noTemperature.add(model)
+        delete body.temperature
+        res = await send()
+      }
+    }
     if (!res.ok) {
-      const body = (await res.text()).slice(0, 500)
-      const busy = isBusy(res.status, body)
+      const errorText = (await res.text()).slice(0, 500)
+      // A model name OpenAI does not know (a typo in the setting, or not on this account): this call
+      // uses the dependable default instead, so drafting keeps working. The log says what to fix.
+      if ((res.status === 404 || /model_not_found|does not exist/i.test(errorText)) && model !== FALLBACK_MODEL) {
+        console.error(`OpenAI does not know the model "${model}". Check OPENAI_MODEL and OPENAI_COMMENT_MODEL in Supabase secrets. Using ${FALLBACK_MODEL} for now.`)
+        return askOnce(key, system, user, { ...opts, model: FALLBACK_MODEL })
+      }
+      const busy = isBusy(res.status, errorText)
       const why = res.status === 429 && !busy ? 'OPENAI_NO_CREDIT: no credit left on the OpenAI account (429)'
         : res.status === 429 ? 'OpenAI rate limit (429)'
         : res.status === 401 ? 'OPENAI_BAD_KEY: OpenAI refused the API key (401). Check OPENAI_API_KEY in Supabase secrets'
         : res.status === 404 ? `OpenAI does not know the model ${opts.model ?? MODEL} (404). Check OPENAI_MODEL and OPENAI_COMMENT_MODEL in Supabase secrets`
         : `OpenAI answered with an error (${res.status})`
-      console.error('OpenAI error', why, body)
+      console.error('OpenAI error', why, errorText)
       key.error = why
       key.failure = busy ? 'busy' : res.status === 429 || res.status === 401 || res.status === 404 ? 'unavailable' : ''
       return { text: null, reason: why, ...(busy ? { waitMs: retryDelayMs(res) } : {}) }
     }
     const data = await res.json()
-    addChatUsage(key, data?.usage, opts.model ?? MODEL)
+    addChatUsage(key, data?.usage, model)
     key.failure = ''
     const choice = data?.choices?.[0]
     const content = choice?.message?.content
@@ -2657,11 +2692,11 @@ async function handle(req: Request, run: Run): Promise<Response> {
         ...(questionsLeft <= 0 && asksQuestion(c) ? ['it asks a question, but the other comments already use every question the set may have; end it with a statement'] : []),
       ]
       let answer = await askOpenAIDetailed(key, prompt.system, prompt.user, oneOpts)
-      if (!answer.text && timeLeft() > COMMENT_CALL_MS) answer = await askOpenAIDetailed(key, prompt.system, prompt.user, oneOpts)
+      if (!answer.text && timeLeft() > commentWait()) answer = await askOpenAIDetailed(key, prompt.system, prompt.user, oneOpts)
       let next = parseOneComment(answer.text ?? '')
       if (!next) { key.error ||= 'The reply could not be read as a comment'; return aiFail() }
       const problems = check(next)
-      if (problems.length && timeLeft() > COMMENT_CALL_MS) {
+      if (problems.length && timeLeft() > commentWait()) {
         const retry = parseOneComment((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, oneOpts)).text ?? '')
         if (retry && check(retry).length < problems.length) next = retry
       }
@@ -2763,7 +2798,7 @@ async function handle(req: Request, run: Run): Promise<Response> {
   const score = (d: Drafts) => qualityScore(d, linkedinMax) + 25 * voiceProblems(d, voice?.stats ?? null).length
   const problems = [...overLimits(drafts, linkedinMax), ...styleProblems(drafts), ...voiceProblems(drafts, voice?.stats ?? null)]
   // Only if there is time for it: a long Substack draft can take most of the request budget.
-  const timeForRetry = REQUEST_BUDGET_MS - (Date.now() - startedAt) > (draftOptions(wanted).timeoutMs ?? OPENAI_TIMEOUT_MS) + 5_000
+  const timeForRetry = REQUEST_BUDGET_MS - (Date.now() - startedAt) > callTimeout(draftOptions(wanted)) + 5_000
   if (problems.length && timeForRetry) {
     const retry = await callOpenAI(key, system, `${user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, wanted)
     if (retry && score(retry) < score(drafts)) drafts = retry
@@ -2844,7 +2879,7 @@ async function handle(req: Request, run: Run): Promise<Response> {
   async function writeAutoComments(): Promise<number> {
     const timeLeft = () => REQUEST_BUDGET_MS - (Date.now() - startedAt)
     // Room for the set and one retry; otherwise the app asks for them in a request of their own.
-    if (timeLeft() < 2 * COMMENT_CALL_MS) return 0
+    if (timeLeft() < 2 * commentWait()) return 0
     const { data: post } = await db.from('posts').select('id, body, status')
       .eq('idea_id', ideaId).eq('platform', 'linkedin').maybeSingle()
     if (!post?.body?.trim() || post.status !== 'draft') return 0
