@@ -29,6 +29,8 @@ type Operation = 'draft' | 'rewrite' | 'angles' | 'comments' | 'comment_rewrite'
 const TEXT_PRICES: Record<string, { input: number; cached: number; output: number }> = {
   'gpt-4o-mini': { input: 0.15, cached: 0.075, output: 0.6 },
   'gpt-4o': { input: 2.5, cached: 1.25, output: 10 },
+  'gpt-4.1': { input: 2, cached: 0.5, output: 8 },
+  'gpt-4.1-mini': { input: 0.4, cached: 0.1, output: 1.6 },
 }
 /** Estimated transcription price in US dollars per minute of audio. */
 const AUDIO_PRICE_PER_MINUTE: Record<string, number> = {
@@ -45,6 +47,8 @@ interface AiMeter {
   input: number
   cached: number
   output: number
+  /** Estimated US dollars so far, each call at its own model's price. */
+  cost: number
   /** Internal reason for the last failure. Logged and recorded, never shown in the app. */
   error: string
   /** Why the last call failed, as far as the app needs to know: OpenAI busy, or not usable (key, credit). */
@@ -52,24 +56,23 @@ interface AiMeter {
 }
 
 const newMeter = (key: string, model: string): AiMeter =>
-  ({ key, model, calls: 0, input: 0, cached: 0, output: 0, error: '', failure: '' })
+  ({ key, model, calls: 0, input: 0, cached: 0, output: 0, cost: 0, error: '', failure: '' })
 
 /** Adds the token counts OpenAI returns with each chat answer. */
 // deno-lint-ignore no-explicit-any
-function addChatUsage(m: AiMeter, usage: any) {
+function addChatUsage(m: AiMeter, usage: any, model = m.model) {
   m.calls += 1
   const input = Number(usage?.prompt_tokens) || 0
-  const cached = Number(usage?.prompt_tokens_details?.cached_tokens) || 0
+  const cached = Math.min(Number(usage?.prompt_tokens_details?.cached_tokens) || 0, input)
+  const output = Number(usage?.completion_tokens) || 0
   m.input += input
-  m.cached += Math.min(cached, input)
-  m.output += Number(usage?.completion_tokens) || 0
+  m.cached += cached
+  m.output += output
+  const p = TEXT_PRICES[model] ?? TEXT_PRICES[model.replace(/-\d{4}-\d{2}-\d{2}$/, '')]
+  if (p) m.cost += ((input - cached) * p.input + cached * p.cached + output * p.output) / 1_000_000
 }
 
-function chatCost(m: AiMeter): number {
-  const p = TEXT_PRICES[m.model] ?? TEXT_PRICES[m.model.replace(/-\d{4}-\d{2}-\d{2}$/, '')]
-  if (!p) return 0
-  return ((m.input - m.cached) * p.input + m.cached * p.cached + m.output * p.output) / 1_000_000
-}
+const chatCost = (m: AiMeter): number => m.cost
 
 const audioCost = (model: string, seconds: number) => ((AUDIO_PRICE_PER_MINUTE[model] ?? 0) * seconds) / 60
 
@@ -145,6 +148,11 @@ const COMMENT_CALL_MS = 35_000
 /** Stay well inside Supabase's 150-second limit for one request. */
 const REQUEST_BUDGET_MS = 120_000
 const MODEL = Deno.env.get('OPENAI_MODEL') ?? 'gpt-4o-mini'
+/**
+ * Follow-up comments can use a stronger model than drafts (HPD-219): set OPENAI_COMMENT_MODEL in the
+ * Supabase secrets (for example gpt-4o). Not set: comments use the same model as drafts.
+ */
+const COMMENT_MODEL = Deno.env.get('OPENAI_COMMENT_MODEL') || MODEL
 /** Slightly more freedom than drafts, so a set of comments varies in shape and wording (HPD-176). */
 const COMMENT_TEMPERATURE = 0.75
 
@@ -1360,6 +1368,58 @@ export const COMMENT_BUZZWORDS = [
 ]
 // Praise or agreement instead of a point, from the same list. Checked at the start of a comment only.
 export const COMMENT_OPENERS = ['absolutely', 'well said', 'this is powerful', 'so true', 'great point', 'i completely agree', "it's funny", 'it is funny']
+
+// Owner, 16 Dec 2026 (HPD-219): the comments read like a stranger praising the post ("It's inspiring
+// to see how you've...", "Kudos for...", "Your focus on ... is commendable"). The author is writing
+// under their own post (prompt sections 1 and 7), so these are caught in code and rewritten.
+const OUTSIDER: RegExp[] = [
+  /\byou(?:'ve| have) (?:built|transformed|turned|navigated|shown|created|kept|done|achieved|managed|made|delivered|brought|put|taken|launched|grown|followed)\b/,
+  /\byour (?:journey|commitment|dedication|accomplishments?|achievements?|promises?|success|hard work|efforts?|pride|products)\b/,
+  /\b(?:kudos|congrat(?:s|ulations)|well[- ]deserved|commendable|inspiring to see|great job|well done|proud of you|hats off|you should be proud)\b/,
+  /\bthe author\b/,
+  // Questions put to the author about their own work, as an interviewer would.
+  /\bas you (?:look|move|continue|head|reflect|plan|grow)\b/,
+  /\b(?:are|were) you (?:anticipating|planning|expecting|hoping)\b/,
+  /\bhave you (?:considered|thought about) how (?:these|your|the) (?:products?|apps?|platforms?|projects?)\b/,
+]
+/** The words that give a comment away as written by an outsider, or '' when it speaks as the author. */
+export function outsiderWords(c: string): string {
+  const text = lower(c)
+  for (const re of OUTSIDER) { const m = text.match(re); if (m) return m[0] }
+  return ''
+}
+// Owner, 16 Dec 2026: "A 10-year-old child should be able to understand it without losing the concept."
+// Words that are hard for that reader, or that only appear in machine-written text. Fine when the
+// person uses the word in their own writing (their vocabulary). Technical terms the post needs are not here.
+export const HARD_WORDS = [
+  'paramount', 'tangible', 'precedent', 'iteration', 'impactful', 'user-centric', 'landscape', 'significantly', 'enhance',
+  'fulfilling', 'adaptable', 'daunting', 'navigat', 'transparency', 'robust', 'seamless', 'utiliz', 'facilitat', 'foster',
+  'crucial', 'vital', 'pivotal', 'myriad', 'endeavo', 'resonat', 'embark', 'realm', 'testament', 'underscor', 'showcas',
+  'meticulous', 'intricate', 'multifaceted', 'nuanced', 'commendable', 'invaluable', 'profound', 'cultivat', 'streamlin',
+  'optimiz', 'synerg', 'paradigm', 'innovative', 'demonstrat', 'aspiring', 'unwavering', 'noteworthy',
+]
+/** Machine-written framings: "in today's digital landscape", "in an era where", "speaks louder". */
+export const STOCK_FRAMES = ["in today's", 'in an era', 'in a world where', 'speaks louder', 'can truly', 'it is inspiring', "it's inspiring", 'it is amazing', "it's amazing"]
+/** Longest sentence a comment should have; one idea per sentence reads easily. */
+export const COMMENT_SENTENCE_MAX = 22
+const FIRST_PERSON = /\b(?:i|i'm|i've|i'd|i'll|my|me|mine|we|we're|we've|our|us)\b/
+
+/** What is wrong with one comment's voice and words, in words the AI can act on ('' items left out). */
+export function voiceNotes(c: string, own = ''): string[] {
+  const notes: string[] = []
+  const text = lower(c)
+  const ownText = lower(own)
+  const outsider = outsiderWords(c)
+  if (outsider) notes.push(`it talks about the author from the outside ("${outsider}"); you are the author, so speak as yourself ("I", "my", "we") and never praise, thank or congratulate yourself`)
+  const hard = HARD_WORDS.filter((w) => wordRe(w).test(text) && !wordRe(w).test(ownText))
+    .map((w) => text.match(new RegExp(`\\b${w}\\w*`))?.[0] ?? w)
+  if (hard.length) notes.push(`it uses words a 10-year-old may not know (${quoted(hard)}); use everyday words`)
+  const frame = STOCK_FRAMES.find((f) => hasPhrase(text, f))
+  if (frame) notes.push(`it uses a stock phrase ("${frame}..."); say the point plainly`)
+  const longest = Math.max(0, ...lines(c).flatMap((l) => l.split(/(?<=[.!?])\s+/)).map(countWords))
+  if (longest > COMMENT_SENTENCE_MAX) notes.push(`it has a ${longest}-word sentence; keep sentences under ${COMMENT_SENTENCE_MAX} words, one idea each`)
+  return notes
+}
 /** Section 9: at most two questions in a set of five, three in a set of ten. */
 export const questionLimit = (count: number) => (count <= 5 ? 2 : 3)
 /** A comment that asks the reader something. Any question mark counts. */
@@ -1471,6 +1531,12 @@ export function commentProblems(list: string[], postText: string, opts: { own?: 
       ? `it uses a stock line such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}, and the set already has one; say the point directly`
       : `comments ${fillerAt.join(', ')} use stock lines such as ${quoted(FILLER_EXAMPLES.slice(0, 3))} ${fillers} times; use one at most in the whole set, and say the point directly`)
   }
+  list.forEach((c, i) => voiceNotes(c, own).forEach((note) => problems.push(`comment ${i + 1}: ${note}`)))
+  // The author speaking: at least a third of a set says "I", "my" or "we" (HPD-219).
+  const speaking = list.filter((c) => FIRST_PERSON.test(lower(c))).length
+  if (list.length >= 3 && speaking < Math.ceil(list.length / 3)) {
+    problems.push(`only ${speaking} of ${list.length} comments speak as the author; write at least ${Math.ceil(list.length / 3)} as yourself, sharing your own thinking, decisions or lessons from the post ("I", "my", "we"), without inventing experiences`)
+  }
   if (list.length >= 3 && list.every((c) => EMOJI_RE.test(c))) {
     problems.push('every comment uses an emoji; use them in only a few, where they fit')
   }
@@ -1554,16 +1620,36 @@ interface CommentWriter {
   own: string
 }
 
-// Last pass for stock "It's ..." lines the AI kept after its retry (HPD-216): only those sentences
-// are rewritten, in one call. A rewrite is used only if it fixed the line without adding a question.
-async function fixStockLines(w: CommentWriter, items: string[]): Promise<string[]> {
-  if (!items.length || w.timeLeft() <= COMMENT_CALL_MS) return items
-  const system = `You edit LinkedIn comments written by the author of a post. In each comment below, rewrite only the sentence that uses a stock line such as ${quoted(FILLER_EXAMPLES)}, so it states the point directly, in the same voice. Keep every other sentence exactly as it is. Do not add a question, hashtags or em dashes. Return the comments in the same order, separated by a line containing only ---, with nothing else.`
-  const answer = await askOpenAIDetailed(w.key, system, items.map((c, i) => `(${i + 1})\n${c}`).join('\n\n---\n\n'),
-    { plainText: true, maxTokens: commentTokens(items.length), timeoutMs: COMMENT_CALL_MS, temperature: 0.4 })
-  const fixed = (parseComments(answer.text ?? '') ?? []).map((c) => c.replace(/^\(\d+\)\s*/, ''))
-  if (fixed.length !== items.length) return items
-  return items.map((c, i) => (!fillerCount(fixed[i]) && (asksQuestion(c) || !asksQuestion(fixed[i])) && countWords(fixed[i]) >= COMMENT_MIN_WORDS ? fixed[i] : c))
+/**
+ * Last pass for comments that still break a rule after the AI's retry (HPD-216, HPD-219): an outsider's
+ * voice, hard words, long sentences, a stock phrase or a second stock "It's ..." line. Only those comments
+ * are rewritten, in one call, each with its own list of problems. A rewrite is kept only if it has fewer
+ * problems, adds no question and no stock line, and still says something.
+ */
+async function fixComments(w: CommentWriter, items: { text: string; notes: string[] }[]): Promise<string[]> {
+  const texts = items.map((x) => x.text)
+  if (!items.length || w.timeLeft() <= COMMENT_CALL_MS) return texts
+  const system = `You wrote the LinkedIn post below, and these are some of your own follow-up comments under it. Rewrite each comment to fix the problems listed for it.
+
+- You are the author. Where you share a view, a decision or a lesson, say "I", "my" or "we". Never praise, thank or congratulate yourself, and never talk about yourself as "you" or "the author".
+- Write so a 10-year-old can follow it without losing the idea: everyday words, short sentences, one idea per sentence.
+- Keep the point of each comment. Use only facts from the post; do not invent experiences, numbers or names.
+- Do not add a question, hashtags, em dashes or stock lines such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}.
+
+Return the comments in the same order, separated by a line containing only ---, with nothing else.`
+  const user = [`Your post:\n<post>\n${w.post}\n</post>`, '',
+    ...items.map((x, i) => `(${i + 1})\nProblems: ${x.notes.join('; ')}\n<comment>\n${x.text}\n</comment>`)].join('\n\n')
+  const answer = await askOpenAIDetailed(w.key, system, user,
+    { plainText: true, maxTokens: commentTokens(items.length), timeoutMs: COMMENT_CALL_MS, temperature: 0.5, model: COMMENT_MODEL })
+  const fixed = (parseComments(answer.text ?? '') ?? [])
+    .map((c) => c.replace(/^\(\d+\)\s*/, '').replace(/^Problems:.*\n/i, '').replace(/<\/?comment>/g, '').trim())
+  if (fixed.length !== items.length) return texts
+  return items.map((x, i) => {
+    const f = fixed[i]
+    const better = voiceNotes(f, w.own).length < voiceNotes(x.text, w.own).length || !voiceNotes(f, w.own).length
+    const safe = fillerCount(f) <= fillerCount(x.text) && (asksQuestion(x.text) || !asksQuestion(f)) && countWords(f) >= COMMENT_MIN_WORDS
+    return better && safe ? f : x.text
+  })
 }
 
 /**
@@ -1575,7 +1661,7 @@ async function writeCommentSet(w: CommentWriter, count: number, existing: string
   // Section 9: questions the whole set may have, less those already under the post.
   const questionsLeft = Math.max(0, questionLimit(existing.length + count) - existing.filter(asksQuestion).length)
   const prompt = buildCommentsPrompt(w.profile, w.idea, w.post, { count: count, existing, questions: questionsLeft }, w.voice, w.feedback)
-  const listOpts = { plainText: true, maxTokens: commentTokens(count), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE }
+  const listOpts = { plainText: true, maxTokens: commentTokens(count), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE, model: COMMENT_MODEL }
   let answer = await askOpenAIDetailed(w.key, prompt.system, prompt.user, listOpts)
   let list = parseComments(answer.text ?? '')
   if (!list && w.timeLeft() > COMMENT_CALL_MS) {
@@ -1597,18 +1683,20 @@ async function writeCommentSet(w: CommentWriter, count: number, existing: string
     const score = (l: string[]) => setProblems(l).length + tooMany(l).length + Math.abs(count - l.length)
     if (retry && score(retry) < score(list)) list = retry
   }
-  // Keep the first stock "It's ..." line in the set (counting those already under the post); fix the rest.
+  // Whatever the AI did: comments in an outsider's voice, with hard words or long sentences, and every
+  // stock "It's ..." line after the first in the set (counting those already under the post) are fixed.
   {
     let seen = existing.reduce((n, c) => n + fillerCount(c), 0)
-    const extra = list.flatMap((c, i) => {
+    const notes = list.map((c) => {
       const n = fillerCount(c)
-      const over = seen + n > 1
+      const over = n > 0 && seen + n > 1
       seen += n
-      return n && over ? [i] : []
+      return [...voiceNotes(c, w.own), ...(over ? [`it uses a stock line such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}, and the set already has one; say the point directly`] : [])]
     })
-    if (extra.length) {
-      const fixed = await fixStockLines(w, extra.map((i) => list![i]))
-      list = list.map((c, i) => (extra.includes(i) ? fixed[extra.indexOf(i)] : c))
+    const bad = notes.flatMap((n, i) => (n.length ? [i] : []))
+    if (bad.length) {
+      const fixed = await fixComments(w, bad.map((i) => ({ text: list![i], notes: notes[i] })))
+      list = list.map((c, i) => (bad.includes(i) ? fixed[bad.indexOf(i)] : c))
     }
   }
   // Never a copy of a comment that is already there, and no more questions than section 9 allows.
@@ -2181,6 +2269,13 @@ Preserve the existing application output contract and input structure.`
     '',
     `Stock lines: ${quoted(FILLER_EXAMPLES)} and lines like them may appear at most once in the whole set of comments. Say the point directly instead.`,
     '',
+    // Owner, 16 Dec 2026 (HPD-219): comments read like a stranger praising the post, in hard words.
+    'Voice: you wrote this post, and these comments are you adding to it. Speak as yourself: share what you think, what you decided, what you learned or what you would tell someone, using "I", "my" or "we" where it fits. Never praise, thank or congratulate yourself, and never talk about yourself as "you". Only use facts from the post and the idea; do not invent experiences.',
+    'Not like this (an outsider): "It\'s inspiring to see how you\'ve turned your promises into tangible results."',
+    'Like this (the author, style only, do not copy): "I wrote the plan down first. Not because I needed it, but because it stopped me from changing my mind every week."',
+    '',
+    'Words: write so a 10-year-old can follow it without losing the idea. Everyday words, short sentences, one idea per sentence.',
+    '',
     rewriting
       ? [
           'Task type: rewriting one comment',
@@ -2220,7 +2315,7 @@ async function askOpenAI(key: AiMeter, system: string, user: string): Promise<st
  * outputs), which also stops the known JSON-mode fault of sending blank space until it times out.
  * `maxTokens` caps the answer so a runaway reply ends quickly instead of hanging.
  */
-interface AskOptions { schema?: { name: string; schema: Record<string, unknown> }; maxTokens?: number; timeoutMs?: number; plainText?: boolean; temperature?: number }
+interface AskOptions { schema?: { name: string; schema: Record<string, unknown> }; maxTokens?: number; timeoutMs?: number; plainText?: boolean; temperature?: number; model?: string }
 
 async function askOpenAIDetailed(key: AiMeter, system: string, user: string, opts: AskOptions = {}): Promise<{ text: string | null; reason: string }> {
   const first = await askOnce(key, system, user, opts)
@@ -2241,7 +2336,7 @@ async function askOnce(key: AiMeter, system: string, user: string, opts: AskOpti
       signal: ctrl.signal,
       headers: { Authorization: `Bearer ${key.key}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: MODEL,
+        model: opts.model ?? MODEL,
         temperature: opts.temperature ?? 0.6,
         max_tokens: opts.maxTokens ?? 4000,
         ...(opts.plainText ? {} : {
@@ -2258,7 +2353,7 @@ async function askOnce(key: AiMeter, system: string, user: string, opts: AskOpti
       const why = res.status === 429 && !busy ? 'OPENAI_NO_CREDIT: no credit left on the OpenAI account (429)'
         : res.status === 429 ? 'OpenAI rate limit (429)'
         : res.status === 401 ? 'OPENAI_BAD_KEY: OpenAI refused the API key (401). Check OPENAI_API_KEY in Supabase secrets'
-        : res.status === 404 ? 'OpenAI does not know the model set in OPENAI_MODEL (404)'
+        : res.status === 404 ? `OpenAI does not know the model ${opts.model ?? MODEL} (404). Check OPENAI_MODEL and OPENAI_COMMENT_MODEL in Supabase secrets`
         : `OpenAI answered with an error (${res.status})`
       console.error('OpenAI error', why, body)
       key.error = why
@@ -2266,7 +2361,7 @@ async function askOnce(key: AiMeter, system: string, user: string, opts: AskOpti
       return { text: null, reason: why, ...(busy ? { waitMs: retryDelayMs(res) } : {}) }
     }
     const data = await res.json()
-    addChatUsage(key, data?.usage)
+    addChatUsage(key, data?.usage, opts.model ?? MODEL)
     key.failure = ''
     const choice = data?.choices?.[0]
     const content = choice?.message?.content
@@ -2340,8 +2435,8 @@ async function loadVoice(db: any, key: AiMeter, userId: string, profile: Record<
  * What this deployed copy can do. The app asks first (mode "info"), so an out-of-date copy on the
  * server is reported plainly instead of failing silently. Raise it when a feature the app needs is added.
  */
-const FUNCTION_VERSION = 7
-const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments']
+const FUNCTION_VERSION = 8
+const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments', 'comment-voice']
 
 /** What one request did, so its AI usage can be recorded after the answer is ready. */
 interface Run {
@@ -2359,7 +2454,7 @@ Deno.serve(async (req) => {
   const res = await safely(req, 'generate-drafts', () => handle(req, run))
   if (run.db && run.userId && run.op && run.ai && run.ai.calls > 0) {
     await recordUsage(run.db, {
-      userId: run.userId, operation: run.op, ok: res.status === 200, model: run.ai.model, calls: run.ai.calls,
+      userId: run.userId, operation: run.op, ok: res.status === 200, model: run.op === 'comments' || run.op === 'comment_rewrite' ? COMMENT_MODEL : run.ai.model, calls: run.ai.calls,
       input: run.ai.input, cached: run.ai.cached, output: run.ai.output, cost: chatCost(run.ai),
       ideaId: run.ideaId, postId: run.postId, error: res.status === 200 ? undefined : run.ai.error || `status ${res.status}`,
     })
@@ -2556,7 +2651,7 @@ async function handle(req: Request, run: Run): Promise<Response> {
       // Questions the rest of the set leaves for this one (section 9).
       const questionsLeft = questionLimit(siblings.length) - others.filter(asksQuestion).length
       const prompt = buildCommentsPrompt(profile, idea.body, commentPost.body, { rewrite: target.position, current: target.body, others, ...(questionsLeft <= 0 ? { questions: 0 } : {}) }, voice, feedback)
-      const oneOpts = { plainText: true, maxTokens: commentTokens(1), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE }
+      const oneOpts = { plainText: true, maxTokens: commentTokens(1), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE, model: COMMENT_MODEL }
       const check = (c: string) => [
         ...commentProblems([c], commentPost.body, { own: ownWriting, others }),
         ...(questionsLeft <= 0 && asksQuestion(c) ? ['it asks a question, but the other comments already use every question the set may have; end it with a statement'] : []),
@@ -2574,7 +2669,9 @@ async function handle(req: Request, run: Run): Promise<Response> {
         next = dropQuestions(next)
         if (!next) { key.error = 'The rewritten comment was only a question, and the set has no question left'; return aiFail() }
       }
-      if (fillerCount(next) && others.some(fillerCount)) next = (await fixStockLines(writer, [next]))[0]
+      const notes = [...voiceNotes(next, ownWriting),
+        ...(fillerCount(next) && others.some(fillerCount) ? [`it uses a stock line such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}, and the set already has one; say the point directly`] : [])]
+      if (notes.length) next = (await fixComments(writer, [{ text: next, notes }]))[0]
       const { error } = await db.from('post_comments').update({ body: next.slice(0, COMMENT_MAX_CHARS) }).eq('id', target.id)
       if (error) return fail(500, 'server_error', `Saving the comment failed: ${error.message}`)
       const comments = await listComments()

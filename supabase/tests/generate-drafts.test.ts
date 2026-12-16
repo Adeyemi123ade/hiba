@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  AUTO_QUALITY, asksQuestion, dropQuestions, fillerCount, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  AUTO_QUALITY, asksQuestion, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -332,6 +332,54 @@ describe('follow-up comments', () => {
   it('tells the AI the stock-line rule in every comment task', () => {
     expect(buildCommentsPrompt(null, 'idea', 'post', { count: 10 }).user)
       .toContain('Stock lines: "It\'s easy to", "It\'s important to", "It\'s essential to", "It\'s a reminder that", "It\'s not just about" and lines like them may appear at most once in the whole set of comments.')
+  })
+
+  // Owner, 16 Dec 2026 (HPD-219): real comments that read like a stranger praising the post, in hard words.
+  const outsiderSet = [
+    "It's inspiring to see how you've transformed your promises into tangible results. Building products that respect users' data is vital in today's digital landscape.",
+    'Kudos for dedicating yourself to these projects! Balancing personal growth with professional demands isn’t easy.',
+    'Your focus on user data protection is commendable. In an era where privacy is paramount, trust matters.',
+    'As you look forward to 2027, what new challenges are you anticipating? Each year brings new problems.',
+    'Have you considered how these products will evolve in the coming years? Feedback shapes future iterations.',
+    'The pride you feel in your accomplishments is well-deserved. Small wins keep people going.',
+  ]
+
+  it('catches comments written like an outsider praising the author (HPD-219)', () => {
+    expect(outsiderSet.map(outsiderWords)).toEqual(["you've transformed", 'kudos', 'commendable', 'as you look', 'have you considered how these products', 'your accomplishments'])
+    expect(voiceNotes(outsiderSet[0])).toEqual([
+      'it talks about the author from the outside ("you\'ve transformed"); you are the author, so speak as yourself ("I", "my", "we") and never praise, thank or congratulate yourself',
+      'it uses words a 10-year-old may not know ("tangible", "landscape", "vital"); use everyday words',
+      'it uses a stock phrase ("in today\'s..."); say the point plainly',
+    ])
+  })
+
+  it('lets the author speak as themself, and advise the reader as "you"', () => {
+    expect(voiceNotes('I wrote the plan down first. It stopped me from changing my mind every week.')).toEqual([])
+    expect(voiceNotes('If you are building your first app, write down who it is for before you write any code.')).toEqual([])
+    expect(voiceNotes('We kept the data on our own server. That way nobody else decides what happens to it.')).toEqual([])
+  })
+
+  it('wants everyday words and short sentences, unless the person uses the word themself', () => {
+    expect(voiceNotes('This user-centric approach can significantly enhance the experience for everyone.')[0])
+      .toBe('it uses words a 10-year-old may not know ("user-centric", "significantly", "enhance"); use everyday words')
+    expect(voiceNotes('This is crucial for me.', 'I always say this is crucial.')).toEqual([])
+    const long = 'I built the first version on weekends while working a full time job and looking after my family and planning the next steps for the app.'
+    expect(voiceNotes(long)).toEqual(['it has a 26-word sentence; keep sentences under 22 words, one idea each'])
+  })
+
+  it('wants at least a third of a set to speak as the author', () => {
+    expect(commentProblems(outsiderSet, 'The post')).toContain(
+      'only 0 of 6 comments speak as the author; write at least 2 as yourself, sharing your own thinking, decisions or lessons from the post ("I", "my", "we"), without inventing experiences')
+    const mine = ['I wrote the plan down first. It stopped me from changing my mind.', 'My first users were my family. They told me what was missing.',
+      'Data stays with the person who owns it. That was the rule from day one.']
+    expect(commentProblems(mine, 'The post').filter((p) => p.startsWith('only'))).toEqual([])
+  })
+
+  it('tells the AI to write as the author, in words a 10-year-old can follow', () => {
+    const { user } = buildCommentsPrompt(null, 'idea', 'post', { count: 10 })
+    expect(user).toContain('Voice: you wrote this post, and these comments are you adding to it.')
+    expect(user).toContain('Not like this (an outsider): "It\'s inspiring to see how you\'ve turned your promises into tangible results."')
+    expect(user).toContain('Words: write so a 10-year-old can follow it without losing the idea.')
   })
 
   it('tells the AI how many questions the task may use', () => {

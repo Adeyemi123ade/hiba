@@ -6063,7 +6063,7 @@
           }
         },
         "example": {
-          "version": 7,
+          "version": 8,
           "features": [
             "comments",
             "comment-status",
@@ -6073,7 +6073,8 @@
             "brand-core",
             "comments-add",
             "auto-publish",
-            "auto-comments"
+            "auto-comments",
+            "comment-voice"
           ]
         }
       },
