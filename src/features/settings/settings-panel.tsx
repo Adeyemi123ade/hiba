@@ -1,7 +1,7 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react'
 import { useLocation, useNavigate, type To } from 'react-router-dom'
 import {
-  ArrowLeft, AudioLines, Bell, CalendarClock, Database, FingerprintPattern, Lightbulb, Link2, MessagesSquare,
+  ArrowLeft, AudioLines, Bell, CalendarClock, Database, FingerprintPattern, ImageIcon, Lightbulb, Link2, MessagesSquare,
   Settings, Sparkles, UserRound, X, type LucideIcon,
 } from 'lucide-react'
 import { CardIcon, CardRow } from '@/components/ui/card-row'
@@ -24,6 +24,10 @@ import {
 interface Row { to: string; icon: LucideIcon; title: string; line: string }
 type Link = (screen: string) => { to: To; state: unknown }
 interface Screen { title: string; intro?: string; rows?: Row[]; body?: (link: Link, back: () => void) => ReactNode }
+
+// HPD-223: loaded only when opened. It uses the image library, which the layout must not load up
+// front (doing so made the Images page fail to start).
+const AutoImageSettings = lazy(() => import('@/features/settings/auto-image-settings').then((m) => ({ default: m.AutoImageSettings })))
 
 /** Platforms coming later (owner, 5 Dec 2026, HPD-196): shown greyed out, never selectable. */
 const COMING_SOON: { logo: LogoName; name: string }[] = [{ logo: 'x', name: 'X' }, { logo: 'facebook', name: 'Facebook' }]
@@ -70,17 +74,20 @@ const SCREENS: Record<string, Screen> = {
     body: (link) => {
       const drafting = link('drafting')
       const comments = link('comments')
+      const autoImages = link('auto-images')
       return (
         <div className="flex flex-col gap-3">
           <QuestionRows ids={CONTENT_QUESTIONS} link={link} />
           <CardRow icon={Sparkles} title="Drafting" line="Automatic drafts and suggested times" to={drafting.to} state={drafting.state} />
           <CardRow icon={MessagesSquare} title="Follow-up comments" line="Deeper conversations under each post" to={comments.to} state={comments.state} />
+          <CardRow icon={ImageIcon} title="Images for automatic posts" line="Which images I may use, and your default" to={autoImages.to} state={autoImages.state} />
         </div>
       )
     },
   },
   drafting: { title: 'Drafting', body: () => <DraftingSettings /> },
   comments: { title: 'Follow-up comments', body: () => <FollowUpSettings /> },
+  'auto-images': { title: 'Images for automatic posts', body: () => <Suspense fallback={null}><AutoImageSettings /></Suspense> },
   rhythm: {
     title: 'Posting rhythm',
     intro: 'Tell me how often to post and when. I schedule around this.',

@@ -17,6 +17,7 @@ export const SETTINGS_PARENT: Record<string, string | null> = {
   content: 'menu',
   drafting: 'content',
   comments: 'content',
+  'auto-images': 'content',
   rhythm: 'menu',
   accounts: 'menu',
   notifications: 'menu',

@@ -21,7 +21,9 @@ import { PostMedia, type PostMediaHandle } from '@/features/capture/post-attachm
 import { AttachmentMenu } from '@/features/capture/attachment-menu'
 import { PostTextBox } from '@/features/capture/post-text-box'
 import { attachChoices } from '@/features/capture/attachment-choices'
-import { IMAGE_MAX_COUNT, imageFields, imagesOf } from '@/features/content/api/image-service'
+import { IMAGE_MAX_COUNT, addImages, imageFields, imagesOf } from '@/features/content/api/image-service'
+import { imageForPost, loadAutoImages, notesForServer } from '@/features/images/auto-images'
+import { getLocalFile, listLocalImages } from '@/lib/local-images'
 import { AngleChooser } from '@/features/capture/angle-chooser'
 import { TopicStarters } from '@/features/capture/topic-starters'
 import { CommentsPanel } from '@/features/capture/comments-panel'
@@ -297,6 +299,30 @@ export function CapturePage() {
     void queryClient.invalidateQueries({ queryKey: ALLOWANCES_KEY })
   }
 
+  /** The person's approved images for automatic posts, without any deleted from the library since. */
+  async function autoImageSet(uid: string) {
+    try {
+      const known = new Set((await listLocalImages(uid)).map((i) => i.id))
+      const set = loadAutoImages(uid, known)
+      return set.items.length ? set : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Puts one approved image on the automatic post. Best effort: the post still goes out without it. */
+  async function attachAutoImage(uid: string, post: Post, imageId: string | null, set: { items: { id: string; note: string }[] }): Promise<Post | null> {
+    if (!imageId || imagesOf(post).length) return null
+    try {
+      const file = await getLocalFile(imageId)
+      const note = set.items.find((i) => i.id === imageId)?.note ?? null
+      const images = await addImages(uid, post.id, [], [file], [note])
+      return { ...post, ...imageFields(images) }
+    } catch {
+      return null
+    }
+  }
+
   async function makePosts() {
     if (speech.listening || speech.transcribing) {
       setFieldError('Finish your recording first: tap stop, then check the text below.')
@@ -335,9 +361,19 @@ export function CapturePage() {
       // straight onto the next free slot (no Approve), unless the AI held it for the person.
       let result: Post[]
       if (automatic) {
-        const out = await generateAutoDrafts(id, platforms)
+        // HPD-223: the images approved for automatic posts (Settings), still in the library.
+        const imageSet = userId ? await autoImageSet(userId) : null
+        const out = await generateAutoDrafts(id, platforms, imageSet ? notesForServer(imageSet) : [])
         result = out.posts
-        const linkedin = out.auto ? result.find((p) => p.platform === 'linkedin') : undefined
+        let linkedin = out.auto ? result.find((p) => p.platform === 'linkedin') : undefined
+        // The chosen image (or the default) goes on before the post is scheduled, so it goes out with it.
+        if (linkedin && imageSet && userId) {
+          const withImage = await attachAutoImage(userId, linkedin, imageForPost(imageSet, out.image), imageSet)
+          if (withImage) {
+            linkedin = withImage
+            result = result.map((p) => (p.id === withImage.id ? withImage : p))
+          }
+        }
         if (linkedin && out.hold) {
           setAutoNote({ postId: linkedin.id, text: `Hiba held this post for you to check before it goes out: ${out.hold}` })
         } else if (linkedin && AWAITING_REVIEW.includes(linkedin.status)) {

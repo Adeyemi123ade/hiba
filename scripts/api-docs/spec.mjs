@@ -607,7 +607,7 @@ export const spec = {
       PostgrestError: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' }, details: nullable({ type: 'string' }), hint: nullable({ type: 'string' }) } },
       AuthError: { type: 'object', properties: { error: { type: 'string' }, error_description: { type: 'string' }, code: { type: ['integer', 'string'] }, msg: { type: 'string' } } },
       StorageError: { type: 'object', properties: { statusCode: { type: 'string' }, error: { type: 'string' }, message: { type: 'string' } } },
-      FunctionInfo: { type: 'object', properties: { version: { type: 'integer' }, features: { type: 'array', items: { type: 'string' } } }, example: { version: 9, features: ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments', 'comment-voice', 'content-intent'] } },
+      FunctionInfo: { type: 'object', properties: { version: { type: 'integer' }, features: { type: 'array', items: { type: 'string' } } }, example: { version: 11, features: ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments', 'comment-voice', 'content-intent', 'layout', 'auto-images'] } },
       OkResult: { type: 'object', properties: { ok: { const: true } } },
 
       // ---------- auth
@@ -631,10 +631,11 @@ export const spec = {
           count: { type: ['integer', 'string'], minimum: 1, maximum: 10, description: 'mode comments: how many (5 to 10; with add, 1 or more up to a total of 10).' },
           add: { type: 'boolean', description: 'mode comments: add to the existing ones instead of replacing drafts.' },
           auto: { type: 'boolean', description: 'New drafts in "Publish automatically" mode: use the quality process (ignored unless the saved setting is automatic).' },
+          images: { type: 'array', maxItems: 12, description: 'Only with auto: the images the person approved for automatic posts, as {id, note} (one-line description). The images themselves stay on their device.', items: { type: 'object', properties: { id: { type: 'string' }, note: { type: 'string', maxLength: 160 } } } },
           commentId: { ...uuid, description: 'mode comment: the comment to rewrite.' },
         },
       },
-      DraftsResult: { type: 'object', properties: { posts: { type: 'array', items: ref('Post') }, auto: { type: 'boolean', description: 'Only with auto: the quality process was used.' }, hold: { type: 'string', description: 'Only with auto: why the post waits for the person (empty = ready to schedule).' }, comments: { type: 'integer', description: 'Only with auto: approved follow-up comments saved for the LinkedIn post (0 = none yet; the app then writes them).' } } },
+      DraftsResult: { type: 'object', properties: { posts: { type: 'array', items: ref('Post') }, auto: { type: 'boolean', description: 'Only with auto: the quality process was used.' }, hold: { type: 'string', description: 'Only with auto: why the post waits for the person (empty = ready to schedule).' }, comments: { type: 'integer', description: 'Only with auto: approved follow-up comments saved for the LinkedIn post (0 = none yet; the app then writes them).' }, image: { type: 'string', description: 'Only with auto: id of the approved image the AI chose (empty = none fits; the app uses the default).' } } },
       AnglesResult: { type: 'object', properties: { angles: { type: 'array', items: ref('Angle') } } },
       CommentsResult: { type: 'object', properties: { comments: { type: 'array', items: ref('PostComment') } } },
       TranscribeRequest: { type: 'object', required: ['audio'], properties: { audio: { type: 'string', format: 'binary', description: 'The recording (webm, ogg, mp4, m4a, mp3, wav), up to 10 MB.' }, seconds: { type: 'number', minimum: 0, maximum: 330, description: 'Length in seconds, for the cost record.' } } },

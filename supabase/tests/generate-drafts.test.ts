@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildAnglePrompt, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  AUTO_QUALITY, asksQuestion, classicModel, takeKind, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  AUTO_QUALITY, asksQuestion, classicModel, takeKind, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems, voiceStatsText, readAutoImages, parseImageChoice,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -574,3 +574,67 @@ describe('kind of post (HPD-220, HPD-221)', () => {
     }
   })
 })
+
+describe('layout stays the person\'s own, whatever the intent (HPD-222)', () => {
+  const oneLine = measureVoice([Array(12).fill('I tried it.\nIt worked well for me.\n\nThe team saw it too.').join('\n')])!
+  const blank = measureVoice([Array(12).fill('I tried it this week.\n\nIt worked well for me and the team.').join('\n\n')])!
+
+  it('tells the AI to keep the layout, firmly', () => {
+    expect(voiceStatsText(oneLine)).toContain('- Layout: almost every line is a single sentence. Keep that layout.')
+    expect(voiceStatsText(blank)).toContain('- Layout: most thoughts stand alone, separated by blank lines. Keep that layout.')
+  })
+
+  it('sends back a draft written like a note when the person writes one sentence per line', () => {
+    const note = 'I tried a new plan this week. It was hard at first. Then it got easier.\n\nThe team noticed the change. We shipped two days early. I will keep doing it.\n\nSmall steps add up.'
+    expect(voiceProblems(drafts({ linkedin: note }), oneLine))
+      .toContain('LinkedIn puts several sentences on one line, but this person writes one sentence per line; put each sentence on its own line')
+    const fine = 'I tried a new plan this week.\nIt was hard at first.\n\nThen it got easier.\nThe team noticed.\n\nSmall steps add up.'
+    expect(voiceProblems(drafts({ linkedin: fine }), oneLine).filter((p) => p.startsWith('LinkedIn puts'))).toEqual([])
+  })
+
+  it('sends back big blocks when the person separates thoughts with blank lines', () => {
+    const blocks = 'Line one here.\nLine two here.\nLine three here.\nLine four here.\n\nLine five here.\nLine six here.\nLine seven here.'
+    expect(voiceProblems(drafts({ linkedin: blocks }), blank))
+      .toContain('LinkedIn groups many lines into blocks, but this person separates most thoughts with blank lines; add blank lines between thoughts')
+  })
+})
+
+describe('comment layout is explained to the AI, not forced in code (HPD-222)', () => {
+  it('describes how a comment looks, in plain words', () => {
+    const { system } = buildCommentsPrompt(null, 'idea', 'post', { count: 5 })
+    expect(system).toContain('- Write a comment the way a person types one on LinkedIn: a short opening line, then one or two small paragraphs of one to three sentences, with a blank line between them.')
+    expect(system).toContain('- Never one block of text, and never every sentence on its own line.')
+    expect(system).not.toContain('- Do not put every sentence on a separate line.')
+  })
+})
+
+describe('images for automatic posts (HPD-223)', () => {
+  it('reads only well-formed notes, at most 12, without repeats', () => {
+    const list = readAutoImages([
+      { id: 'a1', note: '  me   speaking at a meetup ' }, { id: 'a1', note: 'again' }, { id: 'bad id!', note: 'x' },
+      { id: 'b2', note: '' }, ...Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, note: 'n' })),
+    ])
+    expect(list[0]).toEqual({ id: 'a1', note: 'me speaking at a meetup' })
+    expect(list.some((i) => i.id === 'b2' || i.id === 'bad id!')).toBe(false)
+    expect(readAutoImages(Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, note: 'n' })))).toHaveLength(12)
+    expect(readAutoImages('nope')).toEqual([])
+  })
+
+  it('accepts only an image it offered', () => {
+    const imgs = [{ id: 'a1', note: 'meetup' }]
+    expect(parseImageChoice('{"linkedin":"x","hold":"","image":"a1"}', imgs)).toBe('a1')
+    expect(parseImageChoice('{"image":"zz"}', imgs)).toBe('')
+    expect(parseImageChoice('not json', imgs)).toBe('')
+  })
+
+  it('offers the images only to automatic drafts, as content, with an "image" field', () => {
+    const imgs = [{ id: 'a1', note: 'me speaking at a meetup' }]
+    const auto = buildPrompt(null, 'idea', undefined, undefined, undefined, ['linkedin'], [], true, imgs)
+    expect(auto.user).toContain('<images>\n- a1: me speaking at a meetup\n</images>')
+    expect(auto.system).toContain('"hold":"","image":""')
+    const manual = buildPrompt(null, 'idea', undefined, undefined, undefined, ['linkedin'], [], false, imgs)
+    expect(manual.user).not.toContain('<images>')
+    expect(manual.system).not.toContain('"image"')
+  })
+})
+
