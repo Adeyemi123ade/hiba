@@ -3845,7 +3845,7 @@ components:
           - "auto-publish"
           - "auto-comments"
           - "comment-voice"
-          - "comment-direction"
+          - "content-intent"
     OkResult:
       type: "object"
       properties:

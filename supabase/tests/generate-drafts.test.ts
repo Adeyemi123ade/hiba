@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
-  ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
+  ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildAnglePrompt, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
   AUTO_QUALITY, asksQuestion, classicModel, takeKind, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
@@ -171,10 +171,11 @@ describe('the person\'s voice', () => {
     expect(voiceProblems(drafts({ linkedin: inVoice }), stats)).toEqual([])
   })
 
-  it('flags the other spelling, missing contractions and much longer sentences', () => {
+  it('flags the other spelling and missing contractions, but not a different sentence length (HPD-221)', () => {
     const off = `I do not plan every single day of the week because it would organize everything far too tightly for the team and for me. ${words(30, 'and')}.\n\nWhat would you change first?`
     const problems = voiceProblems(drafts({ linkedin: off }), stats)
-    expect(problems.some((p) => p.startsWith('LinkedIn sentences average'))).toBe(true)
+    // Sentence length is a loose reference now: the kind of post decides the rhythm.
+    expect(problems.some((p) => p.includes('sentences average'))).toBe(false)
     expect(problems).toContain('it used American spelling (organize); this person writes british English')
     expect(problems).toContain('LinkedIn uses no contractions, but this person writes with contractions')
   })
@@ -247,7 +248,7 @@ describe('follow-up comments', () => {
       'comment 1 used generic expressions: "Great point."',
       'comment 1 opens with "great point"; start with the point itself, not praise or agreement',
       'comment 1 has 3 words; it is too short to add anything',
-      'comment 2 has 91 words; aim for 20 to 70',
+      'comment 2 has 91 words; aim for 12 to 60',
       'comment 3 has hashtags',
       'comment 4 starts with a label',
       'comment 5 has a long block; split it into two or three short paragraphs',
@@ -348,7 +349,6 @@ describe('follow-up comments', () => {
     expect(outsiderSet.map(outsiderWords)).toEqual(["you've transformed", 'kudos', 'commendable', 'as you look', 'have you considered how these products', 'your accomplishments'])
     expect(voiceNotes(outsiderSet[0])).toEqual([
       'it talks about the author from the outside ("you\'ve transformed"); you are the author, so speak as yourself ("I", "my", "we") and never praise, thank or congratulate yourself',
-      'it uses words a 10-year-old may not know ("tangible", "landscape", "vital"); use everyday words',
       'it uses a stock phrase ("in today\'s..."); say the point plainly',
     ])
   })
@@ -359,27 +359,25 @@ describe('follow-up comments', () => {
     expect(voiceNotes('We kept the data on our own server. That way nobody else decides what happens to it.')).toEqual([])
   })
 
-  it('wants everyday words and short sentences, unless the person uses the word themself', () => {
-    expect(voiceNotes('This user-centric approach can significantly enhance the experience for everyone.')[0])
-      .toBe('it uses words a 10-year-old may not know ("user-centric", "significantly", "enhance"); use everyday words')
-    expect(voiceNotes('This is crucial for me.', 'I always say this is crucial.')).toEqual([])
+  it('leaves professional words and sentence length to context (HPD-221)', () => {
+    expect(voiceNotes('A data retention policy decides how long records stay and when the system deletes them.')).toEqual([])
     const long = 'I built the first version on weekends while working a full time job and looking after my family and planning the next steps for the app.'
-    expect(voiceNotes(long)).toEqual(['it has a 26-word sentence; keep sentences under 22 words, one idea each'])
+    expect(voiceNotes(long)).toEqual([])
   })
 
-  it('wants at least a third of a set to speak as the author', () => {
-    expect(commentProblems(outsiderSet, 'The post')).toContain(
-      'only 0 of 6 comments speak as the author; write at least 2 as yourself, sharing your own thinking, decisions or lessons from the post ("I", "my", "we"), without inventing experiences')
+  it('does not ask for a fixed share of "I" comments (HPD-221)', () => {
+    expect(commentProblems(outsiderSet, 'The post').some((p) => p.includes('speak as the author'))).toBe(false)
     const mine = ['I wrote the plan down first. It stopped me from changing my mind.', 'My first users were my family. They told me what was missing.',
       'Data stays with the person who owns it. That was the rule from day one.']
     expect(commentProblems(mine, 'The post').filter((p) => p.startsWith('only'))).toEqual([])
   })
 
-  it('tells the AI to write as the author, in words a 10-year-old can follow', () => {
+  it('tells the AI to write as the author, with the perspective each comment needs', () => {
     const { user } = buildCommentsPrompt(null, 'idea', 'post', { count: 10 })
     expect(user).toContain('Voice: you wrote this post, and these comments are you adding to it.')
     expect(user).toContain('Not like this (an outsider): "It\'s inspiring to see how you\'ve turned your promises into tangible results."')
-    expect(user).toContain('Words: write so a 10-year-old can follow it without losing the idea.')
+    expect(user).toContain('Use the perspective that fits each contribution.')
+    expect(user).toContain('Language: use clear, accessible language while preserving the author\'s professional depth.')
   })
 
   it('tells the AI how many questions the task may use', () => {
@@ -422,13 +420,13 @@ describe('follow-up comments', () => {
     const { system, user } = buildCommentsPrompt(profile, 'idea', prdPost, { count: 5 }, voice, ['Less formal'])
     expect(system).toContain('# HIBA: SUPPORTING COMMENTS AND CONVERSATION CONTINUITY ENGINE')
     expect(system).toContain('You are the person who wrote the original LinkedIn post.')
-    expect(system).toContain('The default comment length is 20–70 words.')
+    expect(system).toContain('Use 12–60 words as a loose guide for many comments, not a target or a fixed range.')
     expect(system).toContain('For a set of ten comments, use no more than three questions by default.')
-    expect(user).toContain('Brand voice profile:\n- Sentences average')
+    expect(user).toContain('Brand voice profile:\n- Their historical average sentence length is about')
     expect(user).toContain('<feedback>\n- Less formal\n</feedback>')
     const rewrite = buildCommentsPrompt(profile, 'idea', prdPost, { rewrite: 2, current: 'Old text.', others: ['Other one.'] })
     expect(rewrite.user).toContain('Comment to rewrite (comment 2):\n<current>\nOld text.\n</current>')
-    expect(rewrite.system).toContain('For a rewritten comment, return only the new version of that comment.')
+    expect(rewrite.system).toContain('After the first line, return only the new version of that comment.')
     expect(rewrite.user).toContain('Brand voice profile: not measured yet')
   })
 
@@ -519,34 +517,60 @@ describe('models (HPD-219)', () => {
   })
 })
 
-describe('kind of post (HPD-220)', () => {
-  it('reads and removes the "Kind:" line the AI starts with', () => {
+describe('content intent (HPD-221)', () => {
+  it('has the drafting prompt pick one intent first and develop the post for it', () => {
+    const { system } = buildPrompt(null, 'idea')
+    expect(system).toContain('### 5. CONTENT INTENT ROUTING: CHOOSE THE THINKING MODE BEFORE THE WRITING STYLE')
+    expect(system).toContain('A personal story must not become an educational explainer just because the author works in a professional field.')
+    expect(system).toContain('14. Does the structure genuinely fit the selected content intent')
+    expect(system).not.toContain('\\n14.')
+  })
+
+  it('has the comment prompt continue the post\'s purpose, not only its topic', () => {
+    const { system } = buildCommentsPrompt(null, 'idea', 'post', { count: 5 })
+    expect(system).toContain('### 3A. IDENTIFY THE KIND OF POST BEFORE CHOOSING COMMENT CONTRIBUTIONS')
+    expect(system).toContain('The comments must continue the post\'s purpose, not merely its topic.')
+    expect(system).toContain('14. Does its approach fit the original post\'s intent')
+  })
+
+  it('asks angles for a different route, and lets the chosen angle shape the draft', () => {
+    const { system } = buildAnglePrompt(null, 'idea', ['personal_story'], [])
+    expect(system).toContain('The angle must change what is foregrounded, not merely rename the same message.')
+    const draft = buildPrompt(null, 'idea', undefined, { kind: 'opinion', title: 'T', summary: 'S' })
+    expect(draft.user).toContain('Build the post around this angle')
+  })
+})
+
+describe('kind of post (HPD-220, HPD-221)', () => {
+  it('reads and removes the "Kind:" line the AI starts with, for every intent', () => {
     expect(takeKind('Kind: journey\n\nFirst comment.\n---\nSecond.')).toEqual({ kind: 'journey', rest: '\nFirst comment.\n---\nSecond.' })
     expect(takeKind('**Kind:** Education\n---\nA comment.')).toEqual({ kind: 'education', rest: 'A comment.' })
+    expect(takeKind('Kind: project_update\nA comment.').kind).toBe('project_update')
+    expect(takeKind('Kind: celebration\nA comment.').kind).toBe('celebration')
     expect(takeKind('Kind: rant\nA comment.').kind).toBeNull()
     expect(takeKind('A comment with no kind line.')).toEqual({ kind: null, rest: 'A comment with no kind line.' })
   })
 
-  it('tells the AI to name the kind first and gives each kind its own direction', () => {
-    const { user } = buildCommentsPrompt(null, 'idea', 'post', { count: 10 })
-    expect(user).toContain('Start your answer with one line: "Kind: journey", "Kind: education", "Kind: advice" or "Kind: announcement".')
-    expect(user).toContain('- Journey: the post shares something you did, built, decided or went through. The comments carry on your story as the person who lived it')
-    expect(user).toContain('No textbook lessons, no general advice lists')
+  it('asks for the kind line with the owner\'s ten intents, and the answer shape allows it', () => {
+    const { system, user } = buildCommentsPrompt(null, 'idea', 'post', { count: 10 })
+    expect(user).toContain('"Kind: journey", "Kind: education", "Kind: advice", "Kind: opinion", "Kind: reflection", "Kind: project_update", "Kind: announcement", "Kind: celebration", "Kind: discussion", "Kind: promotion"')
+    expect(system).toContain("- PERSONAL STORY / JOURNEY: Continue the author's reflection.")
+    expect(system).toContain('- PROMOTION: Clarify who the offer helps')
+    expect(system).toContain('First line: `Kind: ` followed by the post\'s primary intent (section 3A)')
     expect(user).toContain('Never add a fact, tool, step or result that is in neither the post nor the idea notes.')
+    // One list of intents, not two.
+    expect(user).not.toContain('Mostly "I" and "we"')
   })
 
-  it('asks a journey post for at least half its comments in the author\'s own voice', () => {
-    // From the owner's Chichat post (17 Dec 2026): textbook lessons under a journey post.
+  it('never asks for a fixed share of "I" comments, whatever the kind (owner\'s brief, HPD-221)', () => {
     const set = [
       'When dealing with prioritization, it is not just about choosing between two options. Details like pricing matter.',
       'Another thing to think about is staying flexible. Unexpected problems can come up after research.',
-      'Documentation might not cover all scenarios. We found this with Twilio and the cross-border charges.',
+      'Documentation might not cover all scenarios, especially for charges across borders.',
       'Testing assumptions quickly matters. Real feedback shows what the plan missed.',
-      'I picked Agora in the end because the video calls stayed clear on slow networks.',
-      'Costs can change once a product grows past its first users.',
     ]
-    expect(commentProblems(set, 'The post', { kind: 'journey' })).toContain(
-      'only 2 of 6 comments speak as the author; write at least 3 as yourself, sharing your own thinking, decisions or lessons from the post ("I", "my", "we"), without inventing experiences')
-    expect(commentProblems(set, 'The post', { kind: 'education' }).filter((p) => p.startsWith('only'))).toEqual([])
+    for (const kind of ['journey', 'education', 'announcement'] as const) {
+      expect(commentProblems(set, 'The post', { kind }).some((p) => p.includes('speak as the author'))).toBe(false)
+    }
   })
 })

@@ -607,7 +607,7 @@ export const spec = {
       PostgrestError: { type: 'object', properties: { code: { type: 'string' }, message: { type: 'string' }, details: nullable({ type: 'string' }), hint: nullable({ type: 'string' }) } },
       AuthError: { type: 'object', properties: { error: { type: 'string' }, error_description: { type: 'string' }, code: { type: ['integer', 'string'] }, msg: { type: 'string' } } },
       StorageError: { type: 'object', properties: { statusCode: { type: 'string' }, error: { type: 'string' }, message: { type: 'string' } } },
-      FunctionInfo: { type: 'object', properties: { version: { type: 'integer' }, features: { type: 'array', items: { type: 'string' } } }, example: { version: 9, features: ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments', 'comment-voice', 'comment-direction'] } },
+      FunctionInfo: { type: 'object', properties: { version: { type: 'integer' }, features: { type: 'array', items: { type: 'string' } } }, example: { version: 9, features: ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments', 'comment-voice', 'content-intent'] } },
       OkResult: { type: 'object', properties: { ok: { const: true } } },
 
       // ---------- auth
