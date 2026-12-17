@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  AUTO_QUALITY, asksQuestion, classicModel, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  AUTO_QUALITY, asksQuestion, classicModel, takeKind, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -516,5 +516,37 @@ describe('models (HPD-219)', () => {
   it('sends a temperature and short limits only to the gpt-4o family and older; newer models get room to think', () => {
     expect(['gpt-4o-mini', 'gpt-4o', 'gpt-4.1', 'gpt-4.1-mini', 'gpt-4o-2024-08-06'].every(classicModel)).toBe(true)
     expect(['gpt-5', 'gpt-5.2', 'o3', 'gpt-6.2'].some(classicModel)).toBe(false)
+  })
+})
+
+describe('kind of post (HPD-220)', () => {
+  it('reads and removes the "Kind:" line the AI starts with', () => {
+    expect(takeKind('Kind: journey\n\nFirst comment.\n---\nSecond.')).toEqual({ kind: 'journey', rest: '\nFirst comment.\n---\nSecond.' })
+    expect(takeKind('**Kind:** Education\n---\nA comment.')).toEqual({ kind: 'education', rest: 'A comment.' })
+    expect(takeKind('Kind: rant\nA comment.').kind).toBeNull()
+    expect(takeKind('A comment with no kind line.')).toEqual({ kind: null, rest: 'A comment with no kind line.' })
+  })
+
+  it('tells the AI to name the kind first and gives each kind its own direction', () => {
+    const { user } = buildCommentsPrompt(null, 'idea', 'post', { count: 10 })
+    expect(user).toContain('Start your answer with one line: "Kind: journey", "Kind: education", "Kind: advice" or "Kind: announcement".')
+    expect(user).toContain('- Journey: the post shares something you did, built, decided or went through. The comments carry on your story as the person who lived it')
+    expect(user).toContain('No textbook lessons, no general advice lists')
+    expect(user).toContain('Never add a fact, tool, step or result that is in neither the post nor the idea notes.')
+  })
+
+  it('asks a journey post for at least half its comments in the author\'s own voice', () => {
+    // From the owner's Chichat post (17 Dec 2026): textbook lessons under a journey post.
+    const set = [
+      'When dealing with prioritization, it is not just about choosing between two options. Details like pricing matter.',
+      'Another thing to think about is staying flexible. Unexpected problems can come up after research.',
+      'Documentation might not cover all scenarios. We found this with Twilio and the cross-border charges.',
+      'Testing assumptions quickly matters. Real feedback shows what the plan missed.',
+      'I picked Agora in the end because the video calls stayed clear on slow networks.',
+      'Costs can change once a product grows past its first users.',
+    ]
+    expect(commentProblems(set, 'The post', { kind: 'journey' })).toContain(
+      'only 2 of 6 comments speak as the author; write at least 3 as yourself, sharing your own thinking, decisions or lessons from the post ("I", "my", "we"), without inventing experiences')
+    expect(commentProblems(set, 'The post', { kind: 'education' }).filter((p) => p.startsWith('only'))).toEqual([])
   })
 })
