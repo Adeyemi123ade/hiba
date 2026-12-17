@@ -599,32 +599,34 @@ describe('layout stays the person\'s own, whatever the intent (HPD-222)', () => 
   })
 })
 
-describe('comments keep the person\'s layout (HPD-222)', () => {
-  const oneLine = measureVoice([Array(12).fill('I tried it.\nIt worked well for me.\n\nThe team saw it too.').join('\n')])!
-  const block = 'I chose Agora because calls stayed clear on slow networks. Twilio cost more across borders. That decided it for me. I would test the costs earlier next time.'
+describe('comments: first line alone, then small paragraphs, never one block (HPD-222)', () => {
+  const block = 'I chose Agora because calls stayed clear on slow networks. Twilio cost more for calls across borders, and that added up fast. That decided it for me. I would test the costs much earlier next time, before writing a single line of code for the calling feature.'
 
-  it('breaks a one-block comment into short lines with space between thoughts', () => {
-    expect(layoutComment(block, null)).toBe(
-      'I chose Agora because calls stayed clear on slow networks.\nTwilio cost more across borders.\n\nThat decided it for me.\nI would test the costs earlier next time.')
+  it('puts the first sentence alone, then small paragraphs with space between them', () => {
+    expect(layoutComment(block)).toBe([
+      'I chose Agora because calls stayed clear on slow networks.',
+      'Twilio cost more for calls across borders, and that added up fast. That decided it for me.',
+      'I would test the costs much earlier next time, before writing a single line of code for the calling feature.',
+    ].join('\n\n'))
   })
 
-  it('follows a person who writes one sentence per line and groups lines', () => {
-    const grouped = { ...oneLine, avgGroupLines: 2 }
-    expect(layoutComment(block, grouped).split('\n')).toHaveLength(4)
-    expect(layoutComment(block, grouped)).not.toContain('\n\n')
+  it('never puts every sentence on its own line, and lets three short sentences share a paragraph', () => {
+    const out = layoutComment('We cut two meetings. Nobody missed them. The team shipped sooner. Focus time grew. I keep it that way.')
+    expect(out).toBe('We cut two meetings.\n\nNobody missed them. The team shipped sooner. Focus time grew.\n\nI keep it that way.')
+    expect(out.split('\n').filter(Boolean).length).toBeLessThan(5)
   })
 
-  it('never changes the words, and leaves lists, short comments and e.g. alone', () => {
-    const out = layoutComment(block, oneLine)
-    expect(out.replace(/\s+/g, ' ')).toBe(block)
-    expect(layoutComment('Short one. Still fine.', { ...oneLine, oneSentenceLineShare: 0.5 })).toBe('Short one. Still fine.')
-    expect(layoutComment('Steps:\n1. Ask Dr. Bello first. Then wait.\n2. Write it down.', oneLine)).toBe('Steps:\n1. Ask Dr. Bello first. Then wait.\n2. Write it down.')
+  it('never changes the words, and leaves short comments and lists alone', () => {
+    expect(layoutComment(block).replace(/\s+/g, ' ')).toBe(block)
+    expect(layoutComment('Short one. Still fine.')).toBe('Short one. Still fine.')
+    expect(layoutComment('Three steps help:\n\n1. Ask Dr. Bello first.\n2. Write it down.')).toBe('Three steps help:\n\n1. Ask Dr. Bello first.\n2. Write it down.')
   })
 
-  it('tells the AI to lay comments out like the posts, never as one block', () => {
+  it('tells the AI the same layout', () => {
     const { system } = buildCommentsPrompt(null, 'idea', 'post', { count: 5 })
-    expect(system).toContain('Lay each comment out the way the author lays out their posts')
-    expect(system).not.toContain('Do not put every sentence on a separate line.')
+    expect(system).toContain('- The first line is one sentence on its own.')
+    expect(system).toContain('- After it, use small paragraphs of two or three sentences, with a blank line between them. Do not put every sentence on its own line.')
+    expect(system).toContain('- Never write a comment as one block of text.')
   })
 })
 
