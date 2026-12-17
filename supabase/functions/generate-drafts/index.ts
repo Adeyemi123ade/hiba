@@ -1640,40 +1640,6 @@ export function takeKind(raw: string): { kind: PostKind | null; rest: string } {
   return { kind: (POST_KINDS as readonly string[]).includes(word) ? word as PostKind : null, rest: raw.slice(m[0].length) }
 }
 
-/**
- * How a comment looks (owner, 17 Dec 2026, HPD-222): never one block. The first line is one sentence
- * on its own; then small paragraphs of two or three sentences, with a blank line between them. Not
- * one sentence per line. Whatever the AI sends, the comment leaves laid out this way; no words are
- * changed, and lists or icon lines are left as they are. A comment of one or two sentences stays as it is.
- */
-export const COMMENT_PARAGRAPH_SENTENCES = 2
-/** Three short sentences may share a paragraph when together they are this many words or fewer. */
-const SMALL_PARAGRAPH_WORDS = 30
-
-export function layoutComment(c: string): string {
-  const sentences = (text: string) => text.replace(/\b(e\.g|i\.e|etc|vs|Mr|Mrs|Ms|Dr)\./gi, '$1\u0000')
-    .split(/(?<=[.!?])\s+(?=["“'‘(]?[A-Z0-9])/).map((x) => x.replace(/\u0000/g, '.').trim()).filter(Boolean)
-  const blocks = paragraphs(c.replace(/\r/g, ''))
-  const listy = (p: string) => p.split('\n').some((l) => STEP_RE.test(l.trim()) || LIST_RE.test(l.trim()))
-  const all = blocks.flatMap((p) => (listy(p) ? [p] : sentences(p.replace(/\s*\n\s*/g, ' '))))
-  if (all.length <= 2) return c.trim()
-  const out: string[] = []
-  blocks.forEach((p, bi) => {
-    if (listy(p)) { out.push(p); return }
-    const parts = sentences(p.replace(/\s*\n\s*/g, ' '))
-    let i = 0
-    // The opening line stands alone.
-    if (bi === 0 && parts.length > 1) { out.push(parts[0]); i = 1 }
-    while (i < parts.length) {
-      const three = parts.slice(i, i + 3)
-      const take = three.length === 3 && countWords(three.join(' ')) <= SMALL_PARAGRAPH_WORDS ? 3 : COMMENT_PARAGRAPH_SENTENCES
-      out.push(parts.slice(i, i + take).join(' '))
-      i += take
-    }
-  })
-  return out.join('\n\n')
-}
-
 /** Plain-text comments: split on lines containing only --- (or ***, ===). */
 function splitPlainComments(raw: string): string[] {
   return raw.replace(/\r/g, '').split(/^\s*(?:-{3,}|\*{3,}|={3,})\s*$/m)
@@ -1828,7 +1794,6 @@ async function writeCommentSet(w: CommentWriter, count: number, existing: string
   // Never a copy of a comment that is already there, and no more questions than section 9 allows.
   const had = new Set(existing.map((e) => e.toLowerCase().trim()))
   return limitQuestions(list.filter((c) => !had.has(c.toLowerCase().trim())).slice(0, count), questionsLeft)
-    .map(layoutComment)
 }
 
 /**
@@ -2218,10 +2183,10 @@ Learn the author's paragraph structure and formatting preferences from their app
 
 General guidelines:
 
-- Never write a comment as one block of text.
-- The first line is one sentence on its own.
-- After it, use small paragraphs of two or three sentences, with a blank line between them. Do not put every sentence on its own line.
-- A very short comment of one or two sentences can stay as it is.
+- Write a comment the way a person types one on LinkedIn: a short opening line, then one or two small paragraphs of one to three sentences, with a blank line between them.
+- Never one block of text, and never every sentence on its own line.
+- A short closing line may stand on its own when it lands the point.
+- A very short comment of one or two sentences can stay as one small paragraph.
 - Separate distinct thoughts naturally.
 - Use lists only when presenting genuinely separate steps or items.
 - Use icons sparingly when they improve the presentation.
@@ -2855,7 +2820,6 @@ async function handle(req: Request, run: Run): Promise<Response> {
       const notes = [...voiceNotes(next, ownWriting),
         ...(fillerCount(next) && others.some(fillerCount) ? [`it uses a stock line such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}, and the set already has one; say the point directly`] : [])]
       if (notes.length) next = (await fixComments(writer, [{ text: next, notes }], kind))[0]
-      next = layoutComment(next)
       const { error } = await db.from('post_comments').update({ body: next.slice(0, COMMENT_MAX_CHARS) }).eq('id', target.id)
       if (error) return fail(500, 'server_error', `Saving the comment failed: ${error.message}`)
       const comments = await listComments()

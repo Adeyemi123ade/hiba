@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildAnglePrompt, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  AUTO_QUALITY, asksQuestion, classicModel, takeKind, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems, voiceStatsText, layoutComment, readAutoImages, parseImageChoice,
+  AUTO_QUALITY, asksQuestion, classicModel, takeKind, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems, voiceStatsText, readAutoImages, parseImageChoice,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -599,34 +599,12 @@ describe('layout stays the person\'s own, whatever the intent (HPD-222)', () => 
   })
 })
 
-describe('comments: first line alone, then small paragraphs, never one block (HPD-222)', () => {
-  const block = 'I chose Agora because calls stayed clear on slow networks. Twilio cost more for calls across borders, and that added up fast. That decided it for me. I would test the costs much earlier next time, before writing a single line of code for the calling feature.'
-
-  it('puts the first sentence alone, then small paragraphs with space between them', () => {
-    expect(layoutComment(block)).toBe([
-      'I chose Agora because calls stayed clear on slow networks.',
-      'Twilio cost more for calls across borders, and that added up fast. That decided it for me.',
-      'I would test the costs much earlier next time, before writing a single line of code for the calling feature.',
-    ].join('\n\n'))
-  })
-
-  it('never puts every sentence on its own line, and lets three short sentences share a paragraph', () => {
-    const out = layoutComment('We cut two meetings. Nobody missed them. The team shipped sooner. Focus time grew. I keep it that way.')
-    expect(out).toBe('We cut two meetings.\n\nNobody missed them. The team shipped sooner. Focus time grew.\n\nI keep it that way.')
-    expect(out.split('\n').filter(Boolean).length).toBeLessThan(5)
-  })
-
-  it('never changes the words, and leaves short comments and lists alone', () => {
-    expect(layoutComment(block).replace(/\s+/g, ' ')).toBe(block)
-    expect(layoutComment('Short one. Still fine.')).toBe('Short one. Still fine.')
-    expect(layoutComment('Three steps help:\n\n1. Ask Dr. Bello first.\n2. Write it down.')).toBe('Three steps help:\n\n1. Ask Dr. Bello first.\n2. Write it down.')
-  })
-
-  it('tells the AI the same layout', () => {
+describe('comment layout is explained to the AI, not forced in code (HPD-222)', () => {
+  it('describes how a comment looks, in plain words', () => {
     const { system } = buildCommentsPrompt(null, 'idea', 'post', { count: 5 })
-    expect(system).toContain('- The first line is one sentence on its own.')
-    expect(system).toContain('- After it, use small paragraphs of two or three sentences, with a blank line between them. Do not put every sentence on its own line.')
-    expect(system).toContain('- Never write a comment as one block of text.')
+    expect(system).toContain('- Write a comment the way a person types one on LinkedIn: a short opening line, then one or two small paragraphs of one to three sentences, with a blank line between them.')
+    expect(system).toContain('- Never one block of text, and never every sentence on its own line.')
+    expect(system).not.toContain('- Do not put every sentence on a separate line.')
   })
 })
 
