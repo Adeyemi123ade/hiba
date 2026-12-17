@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildAnglePrompt, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  AUTO_QUALITY, asksQuestion, classicModel, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
+  AUTO_QUALITY, asksQuestion, classicModel, takeKind, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -426,7 +426,7 @@ describe('follow-up comments', () => {
     expect(user).toContain('<feedback>\n- Less formal\n</feedback>')
     const rewrite = buildCommentsPrompt(profile, 'idea', prdPost, { rewrite: 2, current: 'Old text.', others: ['Other one.'] })
     expect(rewrite.user).toContain('Comment to rewrite (comment 2):\n<current>\nOld text.\n</current>')
-    expect(rewrite.system).toContain('For a rewritten comment, return only the new version of that comment.')
+    expect(rewrite.system).toContain('After the first line, return only the new version of that comment.')
     expect(rewrite.user).toContain('Brand voice profile: not measured yet')
   })
 
@@ -538,5 +538,39 @@ describe('content intent (HPD-221)', () => {
     expect(system).toContain('The angle must change what is foregrounded, not merely rename the same message.')
     const draft = buildPrompt(null, 'idea', undefined, { kind: 'opinion', title: 'T', summary: 'S' })
     expect(draft.user).toContain('Build the post around this angle')
+  })
+})
+
+describe('kind of post (HPD-220, HPD-221)', () => {
+  it('reads and removes the "Kind:" line the AI starts with, for every intent', () => {
+    expect(takeKind('Kind: journey\n\nFirst comment.\n---\nSecond.')).toEqual({ kind: 'journey', rest: '\nFirst comment.\n---\nSecond.' })
+    expect(takeKind('**Kind:** Education\n---\nA comment.')).toEqual({ kind: 'education', rest: 'A comment.' })
+    expect(takeKind('Kind: project_update\nA comment.').kind).toBe('project_update')
+    expect(takeKind('Kind: celebration\nA comment.').kind).toBe('celebration')
+    expect(takeKind('Kind: rant\nA comment.').kind).toBeNull()
+    expect(takeKind('A comment with no kind line.')).toEqual({ kind: null, rest: 'A comment with no kind line.' })
+  })
+
+  it('asks for the kind line with the owner\'s ten intents, and the answer shape allows it', () => {
+    const { system, user } = buildCommentsPrompt(null, 'idea', 'post', { count: 10 })
+    expect(user).toContain('"Kind: journey", "Kind: education", "Kind: advice", "Kind: opinion", "Kind: reflection", "Kind: project_update", "Kind: announcement", "Kind: celebration", "Kind: discussion", "Kind: promotion"')
+    expect(system).toContain("- PERSONAL STORY / JOURNEY: Continue the author's reflection.")
+    expect(system).toContain('- PROMOTION: Clarify who the offer helps')
+    expect(system).toContain('First line: `Kind: ` followed by the post\'s primary intent (section 3A)')
+    expect(user).toContain('Never add a fact, tool, step or result that is in neither the post nor the idea notes.')
+    // One list of intents, not two.
+    expect(user).not.toContain('Mostly "I" and "we"')
+  })
+
+  it('never asks for a fixed share of "I" comments, whatever the kind (owner\'s brief, HPD-221)', () => {
+    const set = [
+      'When dealing with prioritization, it is not just about choosing between two options. Details like pricing matter.',
+      'Another thing to think about is staying flexible. Unexpected problems can come up after research.',
+      'Documentation might not cover all scenarios, especially for charges across borders.',
+      'Testing assumptions quickly matters. Real feedback shows what the plan missed.',
+    ]
+    for (const kind of ['journey', 'education', 'announcement'] as const) {
+      expect(commentProblems(set, 'The post', { kind }).some((p) => p.includes('speak as the author'))).toBe(false)
+    }
   })
 })

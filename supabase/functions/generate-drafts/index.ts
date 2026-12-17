@@ -1478,7 +1478,7 @@ const opening = (c: string) => lower(c).replace(/^[^\p{L}\p{N}]+/u, '').split(/\
  * writing (their post, sample and approved posts): a buzzword they use themselves is not flagged.
  * `others` are the comments already under the post, so a new or rewritten one does not open like them.
  */
-export function commentProblems(list: string[], postText: string, opts: { own?: string; others?: string[] } = {}): string[] {
+export function commentProblems(list: string[], postText: string, opts: { own?: string; others?: string[]; kind?: PostKind } = {}): string[] {
   const problems: string[] = []
   const own = lower(`${postText}\n${opts.own ?? ''}`)
   list.forEach((c, i) => {
@@ -1562,6 +1562,33 @@ const cleanComment = (v: unknown): string => {
   return typeof v === 'string' ? v.trim().replace(/\n{3,}/g, '\n\n') : ''
 }
 
+// Owner, 17 Dec 2026 (HPD-220, HPD-221): comments had no direction. The AI names the post's primary
+// intent on its first line ("Kind: journey"), then follows the owner's direction for it (section 3A).
+// The name is read back, so the last-pass rewrite keeps to the same intent.
+export const POST_KINDS = ['journey', 'education', 'advice', 'opinion', 'reflection', 'project_update', 'announcement', 'celebration', 'discussion', 'promotion'] as const
+export type PostKind = typeof POST_KINDS[number]
+/** The owner's continuation approach per intent (section 3A of the comment prompt), word for word. */
+export const KIND_DIRECTION: Record<PostKind, string> = {
+  journey: "PERSONAL STORY / JOURNEY: Continue the author's reflection. A comment may unpack a decision, reveal a lesson already supported by the source, explain a consequence, or add context the post left out. Do not turn every comment into advice for the reader.",
+  education: 'EDUCATION / EXPLANATION: Extend the teaching. A comment may clarify a related concept, show a practical example, explain a limitation, identify a common misunderstanding, or answer a likely follow-up question.',
+  advice: 'PRACTICAL ADVICE: Add a useful condition, step, warning, or example that helps someone apply the advice.',
+  opinion: "PROFESSIONAL OPINION: Develop the reasoning, address a fair objection, explain a trade-off, or show where the author's position applies. Do not simply repeat the original claim.",
+  reflection: 'PROFESSIONAL REFLECTION: Explore an implication, distinction, or related observation without overstating what the original observation proves.',
+  project_update: 'BUILDING IN PUBLIC / PROJECT UPDATE: Add relevant context about the decision, process, trade-off, progress, or unresolved question. Do not invent project events or results.',
+  announcement: 'ANNOUNCEMENT: Add useful context, answer a likely practical question, or explain the next step. Do not manufacture a lesson.',
+  celebration: 'CELEBRATION / APPRECIATION: Add warmth, a specific detail already supplied, or a sincere reflection. Do not force technical insights or educational mini-lessons.',
+  discussion: 'COMMUNITY DISCUSSION: Introduce a genuinely useful perspective or clarify the question. Do not answer the audience on their behalf.',
+  promotion: 'PROMOTION: Clarify who the offer helps, how it works, or a real limitation. Do not turn every comment into a sales pitch.',
+}
+
+/** Reads and removes the "Kind: journey" line the AI starts with. `kind` is null when it is missing. */
+export function takeKind(raw: string): { kind: PostKind | null; rest: string } {
+  const m = raw.match(/^\s*\**\s*kind\s*\**\s*:\s*\**\s*([a-z_]+)[^\n]*\n?(?:\s*(?:-{3,}|\*{3,}|={3,})\s*\n)?/i)
+  if (!m) return { kind: null, rest: raw }
+  const word = m[1].toLowerCase()
+  return { kind: (POST_KINDS as readonly string[]).includes(word) ? word as PostKind : null, rest: raw.slice(m[0].length) }
+}
+
 /** Plain-text comments: split on lines containing only --- (or ***, ===). */
 function splitPlainComments(raw: string): string[] {
   return raw.replace(/\r/g, '').split(/^\s*(?:-{3,}|\*{3,}|={3,})\s*$/m)
@@ -1633,7 +1660,7 @@ interface CommentWriter {
  * are rewritten, in one call, each with its own list of problems. A rewrite is kept only if it has fewer
  * problems, adds no question and no stock line, and still says something.
  */
-async function fixComments(w: CommentWriter, items: { text: string; notes: string[] }[]): Promise<string[]> {
+async function fixComments(w: CommentWriter, items: { text: string; notes: string[] }[], kind: PostKind | null = null): Promise<string[]> {
   const texts = items.map((x) => x.text)
   if (!items.length || w.timeLeft() <= commentWait()) return texts
   const system = `You wrote the LinkedIn post below, and these are some of your own follow-up comments under it. Rewrite each comment to fix the problems listed for it.
@@ -1642,9 +1669,9 @@ async function fixComments(w: CommentWriter, items: { text: string; notes: strin
 - Use clear, accessible language without flattening professional meaning. Vary sentence length naturally and explain necessary technical terms.
 - Keep the point of each comment. Use only facts from the post; do not invent experiences, numbers or names.
 - Do not add a question, hashtags, em dashes or stock lines such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}.
-
+${kind ? `- This is a ${kind} post. ${KIND_DIRECTION[kind]}\n` : ''}
 Return the comments in the same order, separated by a line containing only ---, with nothing else.`
-  const user = [`Your post:\n<post>\n${w.post}\n</post>`, '',
+  const user = [`Your post:\n<post>\n${w.post}\n</post>`, `Your idea notes:\n<idea>\n${w.idea}\n</idea>`, '',
     ...items.map((x, i) => `(${i + 1})\nProblems: ${x.notes.join('; ')}\n<comment>\n${x.text}\n</comment>`)].join('\n\n')
   const answer = await askOpenAIDetailed(w.key, system, user,
     { plainText: true, maxTokens: commentTokens(items.length), timeoutMs: COMMENT_CALL_MS, temperature: 0.5, model: COMMENT_MODEL })
@@ -1669,24 +1696,32 @@ async function writeCommentSet(w: CommentWriter, count: number, existing: string
   const questionsLeft = Math.max(0, questionLimit(existing.length + count) - existing.filter(asksQuestion).length)
   const prompt = buildCommentsPrompt(w.profile, w.idea, w.post, { count: count, existing, questions: questionsLeft }, w.voice, w.feedback)
   const listOpts = { plainText: true, maxTokens: commentTokens(count), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE, model: COMMENT_MODEL }
+  // The AI starts with "Kind: journey" (HPD-220); the rest is the comments.
+  let kind: PostKind | null = null
+  const read = (text: string | null) => {
+    const k = takeKind(text ?? '')
+    kind ||= k.kind
+    return parseComments(k.rest)
+  }
   let answer = await askOpenAIDetailed(w.key, prompt.system, prompt.user, listOpts)
-  let list = parseComments(answer.text ?? '')
+  let list = read(answer.text)
   if (!list && w.timeLeft() > commentWait()) {
     // Timed out, empty or unreadable: ask once more before giving up.
     // Only the length: the reply holds the person's own words, which never belong in the logs (HPD-212).
     if (answer.text) console.error('Comments reply not usable', answer.text.length, 'characters')
     answer = await askOpenAIDetailed(w.key, prompt.system, prompt.user, listOpts)
-    list = parseComments(answer.text ?? '')
+    list = read(answer.text)
   }
   if (!list) return null
-  const checkOpts = { own: w.own, others: existing }
+  const checkOpts = { own: w.own, others: existing, kind: kind ?? undefined }
   const tooMany = (l: string[]) => (l.filter(asksQuestion).length > questionsLeft
     ? [`${l.filter(asksQuestion).length} comments ask a question; at most ${questionsLeft} may, every other one ends with a statement`] : [])
   // The question count is judged on the whole set below (tooMany), not on the new comments alone.
   const setProblems = (l: string[]) => commentProblems(l, w.post, checkOpts).filter((p) => !p.startsWith('the set has '))
-  const problems = [...setProblems(list), ...tooMany(list), ...(list.length < count ? [`you wrote ${list.length} comments instead of ${count}`] : [])]
+  const problems = [...setProblems(list), ...tooMany(list), ...(list.length < count ? [`you wrote ${list.length} comments instead of ${count}`] : []),
+    ...(kind ? [] : ['you did not start with the "Kind:" line; decide what kind of post this is first, then write for that kind'])]
   if (problems.length && w.timeLeft() > commentWait()) {
-    const retry = parseComments((await askOpenAIDetailed(w.key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text ?? '')
+    const retry = read((await askOpenAIDetailed(w.key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text)
     const score = (l: string[]) => setProblems(l).length + tooMany(l).length + Math.abs(count - l.length)
     if (retry && score(retry) < score(list)) list = retry
   }
@@ -1701,7 +1736,7 @@ async function writeCommentSet(w: CommentWriter, count: number, existing: string
     })
     const bad = notes.flatMap((n, i) => (n.length ? [i] : []))
     if (bad.length) {
-      const fixed = await fixComments(w, bad.map((i) => ({ text: list![i], notes: notes[i] })))
+      const fixed = await fixComments(w, bad.map((i) => ({ text: list![i], notes: notes[i] })), kind)
       list = list.map((c, i) => (bad.includes(i) ? fixed[bad.indexOf(i)] : c))
     }
   }
@@ -1813,20 +1848,11 @@ Think of the original post as the beginning of a conversation, not an opportunit
 
 ### 3A. IDENTIFY THE KIND OF POST BEFORE CHOOSING COMMENT CONTRIBUTIONS
 
-Before writing comments, silently identify the post's primary intent from the actual post and original idea. Do not infer it from the author's profession alone.
+Before writing comments, identify the post's primary intent from the actual post and original idea, and name it on the first line of your answer (see Part 3). Do not infer it from the author's profession alone.
 
 Use the appropriate continuation approach:
 
-- PERSONAL STORY / JOURNEY: Continue the author's reflection. A comment may unpack a decision, reveal a lesson already supported by the source, explain a consequence, or add context the post left out. Do not turn every comment into advice for the reader.
-- EDUCATION / EXPLANATION: Extend the teaching. A comment may clarify a related concept, show a practical example, explain a limitation, identify a common misunderstanding, or answer a likely follow-up question.
-- PRACTICAL ADVICE: Add a useful condition, step, warning, or example that helps someone apply the advice.
-- PROFESSIONAL OPINION: Develop the reasoning, address a fair objection, explain a trade-off, or show where the author's position applies. Do not simply repeat the original claim.
-- PROFESSIONAL REFLECTION: Explore an implication, distinction, or related observation without overstating what the original observation proves.
-- BUILDING IN PUBLIC / PROJECT UPDATE: Add relevant context about the decision, process, trade-off, progress, or unresolved question. Do not invent project events or results.
-- ANNOUNCEMENT: Add useful context, answer a likely practical question, or explain the next step. Do not manufacture a lesson.
-- CELEBRATION / APPRECIATION: Add warmth, a specific detail already supplied, or a sincere reflection. Do not force technical insights or educational mini-lessons.
-- COMMUNITY DISCUSSION: Introduce a genuinely useful perspective or clarify the question. Do not answer the audience on their behalf.
-- PROMOTION: Clarify who the offer helps, how it works, or a real limitation. Do not turn every comment into a sales pitch.
+${POST_KINDS.map((k) => `- ${KIND_DIRECTION[k]}`).join('\n')}
 
 The comments must continue the post's purpose, not merely its topic. A personal post about a difficult decision and an educational post about the same decision require different follow-up comments.
 
@@ -2265,8 +2291,10 @@ Follow explicit user requests for the current task where they are compatible wit
 
 ## PART 3: RESPONSE REQUIREMENTS
 
+First line: \`Kind: \` followed by the post's primary intent (section 3A), as one word from the list in the task. Nothing else goes on that line.
+
 ${rewriting
-    ? 'For a rewritten comment, return only the new version of that comment. No quotation marks, no label, no introduction or explanation.'
+    ? 'After the first line, return only the new version of that comment. No quotation marks, no label, no introduction or explanation.'
     : `${adding ? 'For additional comments, return exactly the requested number of new comments.' : 'For a new set, return exactly the requested number of comments.'}
 
 - Use plain text.
@@ -2275,7 +2303,7 @@ ${rewriting
 - Do not add headings or labels.
 - Do not add quotation marks.
 - Do not include an introduction or explanation.
-- Do not include anything outside the requested comments.`}
+- Do not include anything outside the first line and the requested comments.`}
 
 Preserve the existing application output contract and input structure.`
 
@@ -2306,6 +2334,9 @@ Preserve the existing application output contract and input structure.`
     'Do not imitate one example or reuse a fixed comment structure. Some contributions should be personal; others should explain a concept, add a practical detail, state an implication, or examine a trade-off.',
     '',
     'Language: use clear, accessible language while preserving the author\'s professional depth. Explain necessary technical terms, vary sentence length naturally, and do not flatten a complex idea just to make every sentence short.',
+    '',
+    `Kind of post: start your answer with one line naming the post's primary intent from section 3A, as one of: ${POST_KINDS.map((k) => `"Kind: ${k}"`).join(', ')}. Then write the comments the way section 3A says for that intent. If the post mixes intents, pick the main one.`,
+    'Your idea notes (<idea>) often hold details the post left out: names, numbers, what happened and why. Use them. Never add a fact, tool, step or result that is in neither the post nor the idea notes.',
     '',
     rewriting
       ? [
@@ -2719,11 +2750,14 @@ async function handle(req: Request, run: Run): Promise<Response> {
       ]
       let answer = await askOpenAIDetailed(key, prompt.system, prompt.user, oneOpts)
       if (!answer.text && timeLeft() > commentWait()) answer = await askOpenAIDetailed(key, prompt.system, prompt.user, oneOpts)
-      let next = parseOneComment(answer.text ?? '')
+      // The kind line (HPD-220) comes first; the comment follows it.
+      let kind: PostKind | null = null
+      const readOne = (text: string | null) => { const k = takeKind(text ?? ''); kind ||= k.kind; return parseOneComment(k.rest) }
+      let next = readOne(answer.text)
       if (!next) { key.error ||= 'The reply could not be read as a comment'; return aiFail() }
       const problems = check(next)
       if (problems.length && timeLeft() > commentWait()) {
-        const retry = parseOneComment((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, oneOpts)).text ?? '')
+        const retry = readOne((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, oneOpts)).text)
         if (retry && check(retry).length < problems.length) next = retry
       }
       if (questionsLeft <= 0 && asksQuestion(next)) {
@@ -2732,7 +2766,7 @@ async function handle(req: Request, run: Run): Promise<Response> {
       }
       const notes = [...voiceNotes(next, ownWriting),
         ...(fillerCount(next) && others.some(fillerCount) ? [`it uses a stock line such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}, and the set already has one; say the point directly`] : [])]
-      if (notes.length) next = (await fixComments(writer, [{ text: next, notes }]))[0]
+      if (notes.length) next = (await fixComments(writer, [{ text: next, notes }], kind))[0]
       const { error } = await db.from('post_comments').update({ body: next.slice(0, COMMENT_MAX_CHARS) }).eq('id', target.id)
       if (error) return fail(500, 'server_error', `Saving the comment failed: ${error.message}`)
       const comments = await listComments()
