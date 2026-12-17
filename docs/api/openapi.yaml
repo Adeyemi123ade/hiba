@@ -3833,7 +3833,7 @@ components:
           items:
             type: "string"
       example:
-        version: 9
+        version: 10
         features:
           - "comments"
           - "comment-status"
@@ -3846,6 +3846,7 @@ components:
           - "auto-comments"
           - "comment-voice"
           - "content-intent"
+          - "layout"
     OkResult:
       type: "object"
       properties:

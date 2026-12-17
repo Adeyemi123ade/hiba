@@ -485,8 +485,10 @@ export function measureVoice(texts: string[]): VoiceStats | null {
 export function voiceStatsText(v: VoiceStats): string[] {
   const out = [
     `- Their historical average sentence length is about ${v.avgSentenceWords} words. Treat this as a loose voice reference, never a target: vary sentence length to suit the content intent and clarity.`,
-    v.oneSentenceLineShare >= 0.7 ? '- In the samples, most lines are single sentences; treat this as a tendency, not a rule.' : '- In the samples, lines often hold one or two sentences; vary when the content needs it.',
-    v.avgGroupLines >= 1.8 ? `- Related lines are often grouped, about ${v.avgGroupLines} lines per block; use this as a layout preference, not a fixed pattern.` : '- In the samples, most thoughts stand alone with blank lines; do not force this when another layout is clearer.',
+    // Layout is how their posts LOOK, and it stays the same whatever the intent (owner, 17 Dec 2026,
+    // HPD-222): the intent decides what is said and in what order, not the line shape.
+    v.oneSentenceLineShare >= 0.7 ? '- Layout: almost every line is a single sentence. Keep that layout.' : '- Layout: lines often hold one or two sentences.',
+    v.avgGroupLines >= 1.8 ? `- Layout: related lines are grouped, about ${v.avgGroupLines} lines per block, before a blank line. Keep that layout.` : '- Layout: most thoughts stand alone, separated by blank lines. Keep that layout.',
     v.questionsPer100Words >= 1 ? '- Questions appear regularly in the samples; use them only when the content calls for one.' : '- Questions are uncommon in the samples; do not add them just to imitate a pattern.',
     v.usesContractions ? '- Contractions appear in the samples; use them naturally, not mechanically.' : '- Contractions are uncommon in the samples; choose the form that sounds natural in context.',
     v.exclamationsPer100Words >= 0.5 ? '- Exclamation marks appear occasionally in the samples; use only when the emotion warrants it.' : '- Exclamation marks are rare in the samples; do not add them without a reason.',
@@ -502,6 +504,16 @@ export function voiceProblems(d: Drafts, v: VoiceStats | null): string[] {
   if (!v || v.words < 80) return []
   const problems: string[] = []
   // Sentence length is descriptive voice evidence, not a hard constraint. Content intent may require a different rhythm.
+  // Layout is checked (HPD-222): a person who writes one sentence per line gets drafts laid out the same way.
+  const liLines = lines(d.linkedin).filter((l) => !isHashtagLine(l))
+  if (v.oneSentenceLineShare >= 0.7 && liLines.length >= 3) {
+    const single = liLines.filter((l) => countSentences(l) <= 1).length / liLines.length
+    if (single < 0.6) problems.push(`LinkedIn puts several sentences on one line, but this person writes one sentence per line; put each sentence on its own line`)
+  }
+  const liBlocks = paragraphs(d.linkedin).filter((p) => !isHashtagLine(p))
+  if (v.avgGroupLines < 1.8 && liBlocks.length >= 2 && liLines.length / liBlocks.length > 2.5) {
+    problems.push('LinkedIn groups many lines into blocks, but this person separates most thoughts with blank lines; add blank lines between thoughts')
+  }
   if (v.spelling !== 'unknown') {
     const text = [d.linkedin, ...d.x, d.substack.title, d.substack.body].join('\n')
     const wrong = SPELLING.map(([b, a]) => (v.spelling === 'british' ? a : b)).filter((w) => wordRe(w).test(text))
@@ -2527,8 +2539,8 @@ async function loadVoice(db: any, key: AiMeter, userId: string, profile: Record<
  * What this deployed copy can do. The app asks first (mode "info"), so an out-of-date copy on the
  * server is reported plainly instead of failing silently. Raise it when a feature the app needs is added.
  */
-const FUNCTION_VERSION = 9
-const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments', 'comment-voice', 'content-intent']
+const FUNCTION_VERSION = 10
+const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments', 'comment-voice', 'content-intent', 'layout']
 
 /** What one request did, so its AI usage can be recorded after the answer is ready. */
 interface Run {
