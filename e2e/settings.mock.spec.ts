@@ -36,7 +36,7 @@ test('Settings opens over the page, one topic at a time, with back and close', a
   const rows = panel(page).getByRole('list').getByRole('link')
   await expect(rows).toHaveCount(7)
   for (const [title, line] of [
-    ['Profile', 'Your name and sign out'], ['Your voice', 'How I sound when I write for you'],
+    ['Profile', 'Your name, email and sign out'], ['Your voice', 'How I sound when I write for you'],
     ['Content and drafting', 'Goals, audience, tone, topics and comments'], ['Posting rhythm', 'How often, which days and when'],
     ['Accounts', 'Your LinkedIn connection'], ['Notifications', 'What I tell you about'], ['Your data', 'Download it or delete your account'],
   ]) await expect(panel(page).getByRole('link', { name: new RegExp(title) })).toContainText(line)
@@ -145,13 +145,15 @@ test('Posting rhythm: posts per week, preferred days, exact time and autopilot i
   expect(saved.workingPrefs).toEqual(expect.arrayContaining(['postingTime=07:30', 'postingDays=mon,tue,wed,thu,fri,sat']))
 })
 
-test('Profile: the name is a row with an arrow (no Edit); on a phone Sign out is red, low and in view (HPD-207, HPD-217)', async ({ page }, info) => {
+test('Profile: the name is a row with an arrow (no Edit), the sign-up email is shown; on a phone Sign out is red, low and in view (HPD-207, HPD-217)', async ({ page }, info) => {
   await start(page)
   await page.goto('/dashboard/home?settings=profile')
   await expect(panel(page).getByRole('button', { name: /^Edit/ })).toHaveCount(0)
   await panel(page).getByRole('button', { name: /Your name: Ada Tester/ }).click()
   await expect(panel(page).getByLabel('First name')).toHaveValue('Ada')
   await panel(page).getByRole('button', { name: 'Cancel' }).click()
+  // The sign-up email is shown under the name, read from the sign-in account; it is not edited here.
+  await expect(panel(page).getByRole('heading', { name: 'Email' }).locator('..')).toContainText(ME.email)
 
   const signOut = panel(page).getByRole('button', { name: 'Sign out' })
   if (info.project.name !== 'phone') {
