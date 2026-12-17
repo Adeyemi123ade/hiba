@@ -20,7 +20,8 @@ const commentRow = (postId: string, i: number, status: string): Row => ({
 })
 
 /** `comments`: how many approved comments the server writes with an automatic post (HPD-218); 0 = it ran out of time. */
-async function start(page: Page, opts: { hold?: string; linkedin?: boolean; approval?: string; comments?: number; followUps?: 'off' } = {}): Promise<{ fake: Fake; db: Tables }> {
+/** `pickImage`: the fake AI chooses the first approved image it is offered (HPD-223). */
+async function start(page: Page, opts: { hold?: string; linkedin?: boolean; approval?: string; comments?: number; followUps?: 'off'; pickImage?: boolean } = {}): Promise<{ fake: Fake; db: Tables }> {
   const db: Tables = {
     profiles: [{ id: ME.id, first_name: 'Jo', last_name: 'Tester', preferred_name: 'Jo', onboarding_completed: true, draft_platforms: ['linkedin'],
       onboarding: { approval: opts.approval ?? 'publish-automatically', workingPrefs: ['postingTime=09:00', 'timezone=UTC'], ...(opts.followUps ? { followUpComments: opts.followUps } : {}) } }],
@@ -58,7 +59,9 @@ async function start(page: Page, opts: { hold?: string; linkedin?: boolean; appr
           db.posts.push(post)
           const written = auto && !opts.hold && opts.followUps !== 'off' ? opts.comments ?? 10 : 0
           db.post_comments.push(...Array.from({ length: written }, (_, i) => commentRow(String(post.id), i, 'approved')))
-          return auto ? { posts: [post], auto: true, hold: opts.hold ?? '', comments: written } : { posts: [post] }
+          const offered = Array.isArray(b.images) ? (b.images as { id: string }[]) : []
+          const image = opts.pickImage && offered[0] ? offered[0].id : ''
+          return auto ? { posts: [post], auto: true, hold: opts.hold ?? '', comments: written, image } : { posts: [post] }
         }
         return {}
       },
@@ -193,3 +196,54 @@ test('editing an automatic comment keeps it approved, so it still goes out', asy
   // Still scheduled: editing a comment does not take the post off its slot.
   expect(db.posts[0].status).toBe('scheduled')
 })
+
+// HPD-223: images approved in Settings go on automatic posts. A 2x2 PNG stands in for a photo.
+const uploads = (fake: Fake) => fake.calls.filter((c) => c.kind === 'storage' && !c.name.startsWith('sign/'))
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64')
+
+async function approveImages(page: Page, notes: string[]) {
+  await page.goto('/dashboard/images')
+  await page.getByLabel('Choose images to upload').setInputFiles(notes.map((_, i) => ({ name: `photo-${i + 1}.png`, mimeType: 'image/png', buffer: PNG })))
+  await expect(page.getByRole('img')).toHaveCount(notes.length, { timeout: 10_000 })
+  await page.goto('/dashboard/capture?settings=auto-images')
+  await page.getByRole('button', { name: 'Add from your images' }).click()
+  const picker = page.getByRole('dialog', { name: 'Choose from library' })
+  for (const img of await picker.getByRole('button').filter({ has: page.locator('img') }).all()) await img.click()
+  await picker.getByRole('button', { name: /^Use selected/ }).click()
+  const boxes = page.getByRole('textbox', { name: 'What is in this image' })
+  await expect(boxes).toHaveCount(notes.length)
+  for (let i = 0; i < notes.length; i++) await boxes.nth(i).fill(notes[i])
+  await expect(page.getByText('Saved on this device.')).toBeVisible()
+}
+
+test('an approved image the AI picks goes on the automatic post before it is scheduled (HPD-223)', async ({ page }) => {
+  const { fake, db } = await start(page, { pickImage: true })
+  await approveImages(page, ['me speaking at a product meetup'])
+  await expect(page.getByRole('button', { name: 'Default' })).toBeVisible()
+  await typeAndDraft(page)
+  const sent = (draftCall(fake)!.body as Row).images as { id: string; note: string }[]
+  expect(sent).toHaveLength(1)
+  expect(sent[0].note).toBe('me speaking at a product meetup')
+  expect(uploads(fake)).toHaveLength(1)
+  const images = db.posts[0].images as { path: string; alt: string }[]
+  expect(images).toHaveLength(1)
+  expect(images[0].alt).toBe('me speaking at a product meetup')
+  expect(db.posts[0].status).toBe('scheduled')
+})
+
+test('when the AI picks none, the default image goes on (HPD-223)', async ({ page }) => {
+  const { fake, db } = await start(page, { pickImage: false })
+  await approveImages(page, ['our team planning board'])
+  await typeAndDraft(page)
+  expect(uploads(fake)).toHaveLength(1)
+  expect((db.posts[0].images as { alt: string }[])[0].alt).toBe('our team planning board')
+})
+
+test('without approved images, nothing is sent and no image is added (HPD-223)', async ({ page }) => {
+  const { fake, db } = await start(page)
+  await typeAndDraft(page)
+  expect((draftCall(fake)!.body as Row).images).toBeUndefined()
+  expect(uploads(fake)).toHaveLength(0)
+  expect(db.posts[0].images).toEqual([])
+})
+

@@ -38,7 +38,7 @@ export interface Fake {
   rpc: Record<string, Handler>
   functions: Record<string, Handler>
   tables: Record<string, unknown>
-  calls: { kind: 'rpc' | 'function' | 'rest' | 'auth'; name: string; body: unknown; method?: string }[]
+  calls: { kind: 'rpc' | 'function' | 'rest' | 'auth' | 'storage'; name: string; body: unknown; method?: string }[]
   /** When set, the database API is answered from these tables (see fake-db.ts). */
   db?: Tables
   /** Fills in columns the real database would add on insert (defaults, owner). */
@@ -89,6 +89,14 @@ export async function fakeSupabase(page: Page, setup: Partial<Fake> = {}): Promi
       const rows = fake.tables[table] ?? []
       const single = (request.headers()['accept'] ?? '').includes('vnd.pgrst.object')
       return json(200, single ? (Array.isArray(rows) ? rows[0] ?? null : rows) : rows)
+    }
+    // File uploads (post images): accepted and recorded, the bytes are not kept.
+    if (path.startsWith('/storage/v1/object/')) {
+      const name = path.slice('/storage/v1/object/'.length)
+      // Listing a folder (the old online library): nothing there.
+      if (name.startsWith('list/')) return json(200, [])
+      fake.calls.push({ kind: 'storage', name, body: null, method: request.method() })
+      return json(200, { Key: name })
     }
     if (path.startsWith('/auth/v1/')) {
       fake.calls.push({ kind: 'auth', name: path.slice('/auth/v1/'.length), body })

@@ -3833,7 +3833,7 @@ components:
           items:
             type: "string"
       example:
-        version: 10
+        version: 11
         features:
           - "comments"
           - "comment-status"
@@ -3847,6 +3847,7 @@ components:
           - "comment-voice"
           - "content-intent"
           - "layout"
+          - "auto-images"
     OkResult:
       type: "object"
       properties:
@@ -3970,6 +3971,18 @@ components:
         auto:
           type: "boolean"
           description: "New drafts in \"Publish automatically\" mode: use the quality process (ignored unless the saved setting is automatic)."
+        images:
+          type: "array"
+          maxItems: 12
+          description: "Only with auto: the images the person approved for automatic posts, as {id, note} (one-line description). The images themselves stay on their device."
+          items:
+            type: "object"
+            properties:
+              id:
+                type: "string"
+              note:
+                type: "string"
+                maxLength: 160
         commentId:
           type: "string"
           format: "uuid"
@@ -3990,6 +4003,9 @@ components:
         comments:
           type: "integer"
           description: "Only with auto: approved follow-up comments saved for the LinkedIn post (0 = none yet; the app then writes them)."
+        image:
+          type: "string"
+          description: "Only with auto: id of the approved image the AI chose (empty = none fits; the app uses the default)."
     AnglesResult:
       type: "object"
       properties:

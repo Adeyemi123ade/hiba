@@ -289,13 +289,18 @@ export async function generateDrafts(
  * is the reason the AI held the LinkedIn post for the person ('' = ready to schedule).
  */
 /** `comments`: how many approved follow-up comments the server already wrote for the post (HPD-218). */
-export async function generateAutoDrafts(ideaId: string, platforms: Platform[]): Promise<{ posts: Post[]; auto: boolean; hold: string; comments: number }> {
+/** `images`: the person's approved images, as one-line notes; `image` is the one the AI chose (HPD-223). */
+export async function generateAutoDrafts(
+  ideaId: string, platforms: Platform[], images: { id: string; note: string }[] = [],
+): Promise<{ posts: Post[]; auto: boolean; hold: string; comments: number; image: string }> {
   const body: Record<string, unknown> = { ideaId, auto: true }
   if (platforms.length) body.platforms = PLATFORMS.map((p) => p.id).filter((id) => platforms.includes(id))
-  const data = await invokeDrafting<{ posts?: Post[]; auto?: boolean; hold?: string; comments?: number }>(body)
+  if (images.length) body.images = images
+  const data = await invokeDrafting<{ posts?: Post[]; auto?: boolean; hold?: string; comments?: number; image?: string }>(body)
   return {
     posts: data.posts ?? [], auto: data.auto === true, hold: typeof data.hold === 'string' ? data.hold.trim() : '',
     comments: typeof data.comments === 'number' ? data.comments : 0,
+    image: typeof data.image === 'string' ? data.image : '',
   }
 }
 

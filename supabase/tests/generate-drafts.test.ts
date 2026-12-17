@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import './deno-stub'
 import {
   ANGLE_KINDS, COMMENTS_MAX, DEFAULT_POST_LENGTH, buildAnglePrompt, buildCommentsPrompt, buildPrompt, commentProblems, excessWords, measureVoice, nextKinds, overLimits, parseAngles,
-  AUTO_QUALITY, asksQuestion, classicModel, takeKind, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems, voiceStatsText,
+  AUTO_QUALITY, asksQuestion, classicModel, takeKind, dropQuestions, fillerCount, outsiderWords, voiceNotes, limitQuestions, parseClarify, parseComments, parseHold, parseOneComment, postLength, qualityScore, recentFeedback, sourcesHash, styleProblems, voiceProblems, voiceStatsText, layoutComment, readAutoImages, parseImageChoice,
   type AngleKind, type VoiceStats,
 } from '../functions/generate-drafts/index.ts'
 
@@ -596,6 +596,65 @@ describe('layout stays the person\'s own, whatever the intent (HPD-222)', () => 
     const blocks = 'Line one here.\nLine two here.\nLine three here.\nLine four here.\n\nLine five here.\nLine six here.\nLine seven here.'
     expect(voiceProblems(drafts({ linkedin: blocks }), blank))
       .toContain('LinkedIn groups many lines into blocks, but this person separates most thoughts with blank lines; add blank lines between thoughts')
+  })
+})
+
+describe('comments keep the person\'s layout (HPD-222)', () => {
+  const oneLine = measureVoice([Array(12).fill('I tried it.\nIt worked well for me.\n\nThe team saw it too.').join('\n')])!
+  const block = 'I chose Agora because calls stayed clear on slow networks. Twilio cost more across borders. That decided it for me. I would test the costs earlier next time.'
+
+  it('breaks a one-block comment into short lines with space between thoughts', () => {
+    expect(layoutComment(block, null)).toBe(
+      'I chose Agora because calls stayed clear on slow networks.\nTwilio cost more across borders.\n\nThat decided it for me.\nI would test the costs earlier next time.')
+  })
+
+  it('follows a person who writes one sentence per line and groups lines', () => {
+    const grouped = { ...oneLine, avgGroupLines: 2 }
+    expect(layoutComment(block, grouped).split('\n')).toHaveLength(4)
+    expect(layoutComment(block, grouped)).not.toContain('\n\n')
+  })
+
+  it('never changes the words, and leaves lists, short comments and e.g. alone', () => {
+    const out = layoutComment(block, oneLine)
+    expect(out.replace(/\s+/g, ' ')).toBe(block)
+    expect(layoutComment('Short one. Still fine.', { ...oneLine, oneSentenceLineShare: 0.5 })).toBe('Short one. Still fine.')
+    expect(layoutComment('Steps:\n1. Ask Dr. Bello first. Then wait.\n2. Write it down.', oneLine)).toBe('Steps:\n1. Ask Dr. Bello first. Then wait.\n2. Write it down.')
+  })
+
+  it('tells the AI to lay comments out like the posts, never as one block', () => {
+    const { system } = buildCommentsPrompt(null, 'idea', 'post', { count: 5 })
+    expect(system).toContain('Lay each comment out the way the author lays out their posts')
+    expect(system).not.toContain('Do not put every sentence on a separate line.')
+  })
+})
+
+describe('images for automatic posts (HPD-223)', () => {
+  it('reads only well-formed notes, at most 12, without repeats', () => {
+    const list = readAutoImages([
+      { id: 'a1', note: '  me   speaking at a meetup ' }, { id: 'a1', note: 'again' }, { id: 'bad id!', note: 'x' },
+      { id: 'b2', note: '' }, ...Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, note: 'n' })),
+    ])
+    expect(list[0]).toEqual({ id: 'a1', note: 'me speaking at a meetup' })
+    expect(list.some((i) => i.id === 'b2' || i.id === 'bad id!')).toBe(false)
+    expect(readAutoImages(Array.from({ length: 20 }, (_, i) => ({ id: `c${i}`, note: 'n' })))).toHaveLength(12)
+    expect(readAutoImages('nope')).toEqual([])
+  })
+
+  it('accepts only an image it offered', () => {
+    const imgs = [{ id: 'a1', note: 'meetup' }]
+    expect(parseImageChoice('{"linkedin":"x","hold":"","image":"a1"}', imgs)).toBe('a1')
+    expect(parseImageChoice('{"image":"zz"}', imgs)).toBe('')
+    expect(parseImageChoice('not json', imgs)).toBe('')
+  })
+
+  it('offers the images only to automatic drafts, as content, with an "image" field', () => {
+    const imgs = [{ id: 'a1', note: 'me speaking at a meetup' }]
+    const auto = buildPrompt(null, 'idea', undefined, undefined, undefined, ['linkedin'], [], true, imgs)
+    expect(auto.user).toContain('<images>\n- a1: me speaking at a meetup\n</images>')
+    expect(auto.system).toContain('"hold":"","image":""')
+    const manual = buildPrompt(null, 'idea', undefined, undefined, undefined, ['linkedin'], [], false, imgs)
+    expect(manual.user).not.toContain('<images>')
+    expect(manual.system).not.toContain('"image"')
   })
 })
 

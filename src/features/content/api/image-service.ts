@@ -123,7 +123,8 @@ const removeFiles = (paths: string[]) => (paths.length ? supabase.storage.from(I
  * Uploads the files to the person's folder and adds them after the current images.
  * All or nothing: if any upload or the save fails, the new files are removed again.
  */
-export async function addImages(userId: string, postId: string, current: PostImageItem[], files: File[]): Promise<PostImageItem[]> {
+/** `alts`: optional descriptions, one per file (HPD-223: an automatic post's image keeps the person's note). */
+export async function addImages(userId: string, postId: string, current: PostImageItem[], files: File[], alts: (string | null)[] = []): Promise<PostImageItem[]> {
   if (!files.length) return current
   for (const f of files) {
     const problem = checkImage(f)
@@ -134,7 +135,7 @@ export async function addImages(userId: string, postId: string, current: PostIma
   const added: string[] = []
   try {
     for (const f of files) added.push(await upload(userId, f))
-    const next = [...current, ...added.map((path) => ({ path, alt: null }))]
+    const next = [...current, ...added.map((path, i) => ({ path, alt: alts[i]?.trim().slice(0, IMAGE_ALT_MAX) || null }))]
     await saveList(postId, next)
     return next
   } catch (e) {
