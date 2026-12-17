@@ -1472,7 +1472,7 @@ const opening = (c: string) => lower(c).replace(/^[^\p{L}\p{N}]+/u, '').split(/\
  * writing (their post, sample and approved posts): a buzzword they use themselves is not flagged.
  * `others` are the comments already under the post, so a new or rewritten one does not open like them.
  */
-export function commentProblems(list: string[], postText: string, opts: { own?: string; others?: string[] } = {}): string[] {
+export function commentProblems(list: string[], postText: string, opts: { own?: string; others?: string[]; kind?: PostKind } = {}): string[] {
   const problems: string[] = []
   const own = lower(`${postText}\n${opts.own ?? ''}`)
   list.forEach((c, i) => {
@@ -1537,10 +1537,12 @@ export function commentProblems(list: string[], postText: string, opts: { own?: 
       : `comments ${fillerAt.join(', ')} use stock lines such as ${quoted(FILLER_EXAMPLES.slice(0, 3))} ${fillers} times; use one at most in the whole set, and say the point directly`)
   }
   list.forEach((c, i) => voiceNotes(c, own).forEach((note) => problems.push(`comment ${i + 1}: ${note}`)))
-  // The author speaking: at least a third of a set says "I", "my" or "we" (HPD-219).
+  // The author speaking: at least a third of a set says "I", "my" or "we" (HPD-219); half when the
+  // post is the person's own journey or news (HPD-220).
   const speaking = list.filter((c) => FIRST_PERSON.test(lower(c))).length
-  if (list.length >= 3 && speaking < Math.ceil(list.length / 3)) {
-    problems.push(`only ${speaking} of ${list.length} comments speak as the author; write at least ${Math.ceil(list.length / 3)} as yourself, sharing your own thinking, decisions or lessons from the post ("I", "my", "we"), without inventing experiences`)
+  const least = Math.ceil(list.length / (opts.kind === 'journey' || opts.kind === 'announcement' ? 2 : 3))
+  if (list.length >= 3 && speaking < least) {
+    problems.push(`only ${speaking} of ${list.length} comments speak as the author; write at least ${least} as yourself, sharing your own thinking, decisions or lessons from the post ("I", "my", "we"), without inventing experiences`)
   }
   if (list.length >= 3 && list.every((c) => EMOJI_RE.test(c))) {
     problems.push('every comment uses an emoji; use them in only a few, where they fit')
@@ -1558,6 +1560,25 @@ const cleanComment = (v: unknown): string => {
     v = o.text ?? o.comment ?? o.body ?? o.content ?? o.message ?? ''
   }
   return typeof v === 'string' ? v.trim().replace(/\n{3,}/g, '\n\n') : ''
+}
+
+// Owner, 17 Dec 2026 (HPD-220): comments had no direction. A journey post got the same textbook
+// lessons as a teaching post. The AI now names the kind of post first and follows its direction.
+export const POST_KINDS = ['journey', 'education', 'advice', 'announcement'] as const
+export type PostKind = typeof POST_KINDS[number]
+export const KIND_DIRECTION: Record<PostKind, string> = {
+  journey: 'Journey: the post shares something you did, built, decided or went through. The comments carry on your story as the person who lived it: a detail from your idea notes that the post left out, what was hard, what surprised you, what you would do differently, what happened next. Mostly "I" and "we". No textbook lessons, no general advice lists, no "every product manager should".',
+  education: 'Education: the post teaches something. Each comment teaches one more small piece: a plain example, a common mistake, how it shows up in a real product, or a simple way to remember it. Talk like a friend explaining it, not a textbook. Say "I" when you share how you learned it or used it.',
+  advice: 'Advice: the post tells people what to do or what you believe. The comments back it up: why you believe it, a short example from the post or your idea notes, when it does not apply, or the first small step. Mix "I" (why I think this) and "you" (what to try).',
+  announcement: 'Announcement: the post shares news, a launch or a milestone. The comments add what it does, who it is for, the moment that made it real for you, or what comes next. Mostly "I" and "we". No self-praise.',
+}
+
+/** Reads and removes the "Kind: journey" line the AI starts with. `kind` is null when it is missing. */
+export function takeKind(raw: string): { kind: PostKind | null; rest: string } {
+  const m = raw.match(/^\s*\**\s*kind\s*\**\s*:\s*\**\s*([a-z]+)[^\n]*\n?(?:\s*(?:-{3,}|\*{3,}|={3,})\s*\n)?/i)
+  if (!m) return { kind: null, rest: raw }
+  const word = m[1].toLowerCase()
+  return { kind: (POST_KINDS as readonly string[]).includes(word) ? word as PostKind : null, rest: raw.slice(m[0].length) }
 }
 
 /** Plain-text comments: split on lines containing only --- (or ***, ===). */
@@ -1631,7 +1652,7 @@ interface CommentWriter {
  * are rewritten, in one call, each with its own list of problems. A rewrite is kept only if it has fewer
  * problems, adds no question and no stock line, and still says something.
  */
-async function fixComments(w: CommentWriter, items: { text: string; notes: string[] }[]): Promise<string[]> {
+async function fixComments(w: CommentWriter, items: { text: string; notes: string[] }[], kind: PostKind | null = null): Promise<string[]> {
   const texts = items.map((x) => x.text)
   if (!items.length || w.timeLeft() <= commentWait()) return texts
   const system = `You wrote the LinkedIn post below, and these are some of your own follow-up comments under it. Rewrite each comment to fix the problems listed for it.
@@ -1640,9 +1661,9 @@ async function fixComments(w: CommentWriter, items: { text: string; notes: strin
 - Write so a 10-year-old can follow it without losing the idea: everyday words, short sentences, one idea per sentence.
 - Keep the point of each comment. Use only facts from the post; do not invent experiences, numbers or names.
 - Do not add a question, hashtags, em dashes or stock lines such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}.
-
+${kind ? `- This is a ${kind} post. ${KIND_DIRECTION[kind]}\n` : ''}
 Return the comments in the same order, separated by a line containing only ---, with nothing else.`
-  const user = [`Your post:\n<post>\n${w.post}\n</post>`, '',
+  const user = [`Your post:\n<post>\n${w.post}\n</post>`, `Your idea notes:\n<idea>\n${w.idea}\n</idea>`, '',
     ...items.map((x, i) => `(${i + 1})\nProblems: ${x.notes.join('; ')}\n<comment>\n${x.text}\n</comment>`)].join('\n\n')
   const answer = await askOpenAIDetailed(w.key, system, user,
     { plainText: true, maxTokens: commentTokens(items.length), timeoutMs: COMMENT_CALL_MS, temperature: 0.5, model: COMMENT_MODEL })
@@ -1667,24 +1688,32 @@ async function writeCommentSet(w: CommentWriter, count: number, existing: string
   const questionsLeft = Math.max(0, questionLimit(existing.length + count) - existing.filter(asksQuestion).length)
   const prompt = buildCommentsPrompt(w.profile, w.idea, w.post, { count: count, existing, questions: questionsLeft }, w.voice, w.feedback)
   const listOpts = { plainText: true, maxTokens: commentTokens(count), timeoutMs: COMMENT_CALL_MS, temperature: COMMENT_TEMPERATURE, model: COMMENT_MODEL }
+  // The AI starts with "Kind: journey" (HPD-220); the rest is the comments.
+  let kind: PostKind | null = null
+  const read = (text: string | null) => {
+    const k = takeKind(text ?? '')
+    kind ||= k.kind
+    return parseComments(k.rest)
+  }
   let answer = await askOpenAIDetailed(w.key, prompt.system, prompt.user, listOpts)
-  let list = parseComments(answer.text ?? '')
+  let list = read(answer.text)
   if (!list && w.timeLeft() > commentWait()) {
     // Timed out, empty or unreadable: ask once more before giving up.
     // Only the length: the reply holds the person's own words, which never belong in the logs (HPD-212).
     if (answer.text) console.error('Comments reply not usable', answer.text.length, 'characters')
     answer = await askOpenAIDetailed(w.key, prompt.system, prompt.user, listOpts)
-    list = parseComments(answer.text ?? '')
+    list = read(answer.text)
   }
   if (!list) return null
-  const checkOpts = { own: w.own, others: existing }
+  const checkOpts = { own: w.own, others: existing, kind: kind ?? undefined }
   const tooMany = (l: string[]) => (l.filter(asksQuestion).length > questionsLeft
     ? [`${l.filter(asksQuestion).length} comments ask a question; at most ${questionsLeft} may, every other one ends with a statement`] : [])
   // The question count is judged on the whole set below (tooMany), not on the new comments alone.
   const setProblems = (l: string[]) => commentProblems(l, w.post, checkOpts).filter((p) => !p.startsWith('the set has '))
-  const problems = [...setProblems(list), ...tooMany(list), ...(list.length < count ? [`you wrote ${list.length} comments instead of ${count}`] : [])]
+  const problems = [...setProblems(list), ...tooMany(list), ...(list.length < count ? [`you wrote ${list.length} comments instead of ${count}`] : []),
+    ...(kind ? [] : ['you did not start with the "Kind:" line; decide what kind of post this is first, then write for that kind'])]
   if (problems.length && w.timeLeft() > commentWait()) {
-    const retry = parseComments((await askOpenAIDetailed(w.key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text ?? '')
+    const retry = read((await askOpenAIDetailed(w.key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, listOpts)).text)
     const score = (l: string[]) => setProblems(l).length + tooMany(l).length + Math.abs(count - l.length)
     if (retry && score(retry) < score(list)) list = retry
   }
@@ -1700,7 +1729,7 @@ async function writeCommentSet(w: CommentWriter, count: number, existing: string
     })
     const bad = notes.flatMap((n, i) => (n.length ? [i] : []))
     if (bad.length) {
-      const fixed = await fixComments(w, bad.map((i) => ({ text: list![i], notes: notes[i] })))
+      const fixed = await fixComments(w, bad.map((i) => ({ text: list![i], notes: notes[i] })), kind)
       list = list.map((c, i) => (bad.includes(i) ? fixed[bad.indexOf(i)] : c))
     }
   }
@@ -2281,6 +2310,10 @@ Preserve the existing application output contract and input structure.`
     '',
     'Words: write so a 10-year-old can follow it without losing the idea. Everyday words, short sentences, one idea per sentence.',
     '',
+    'Kind of post: first decide what kind of post this is. Start your answer with one line: "Kind: journey", "Kind: education", "Kind: advice" or "Kind: announcement". Then write the comments the way that kind needs. If the post mixes kinds, pick the main one.',
+    ...POST_KINDS.map((k) => `- ${KIND_DIRECTION[k]}`),
+    'Your idea notes (<idea>) often hold details the post left out: names, numbers, what happened and why. Use them. Never add a fact, tool, step or result that is in neither the post nor the idea notes.',
+    '',
     rewriting
       ? [
           'Task type: rewriting one comment',
@@ -2470,8 +2503,8 @@ async function loadVoice(db: any, key: AiMeter, userId: string, profile: Record<
  * What this deployed copy can do. The app asks first (mode "info"), so an out-of-date copy on the
  * server is reported plainly instead of failing silently. Raise it when a feature the app needs is added.
  */
-const FUNCTION_VERSION = 8
-const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments', 'comment-voice']
+const FUNCTION_VERSION = 9
+const FEATURES = ['comments', 'comment-status', 'voice', 'platforms', 'limits', 'brand-core', 'comments-add', 'auto-publish', 'auto-comments', 'comment-voice', 'comment-direction']
 
 /** What one request did, so its AI usage can be recorded after the answer is ready. */
 interface Run {
@@ -2693,11 +2726,14 @@ async function handle(req: Request, run: Run): Promise<Response> {
       ]
       let answer = await askOpenAIDetailed(key, prompt.system, prompt.user, oneOpts)
       if (!answer.text && timeLeft() > commentWait()) answer = await askOpenAIDetailed(key, prompt.system, prompt.user, oneOpts)
-      let next = parseOneComment(answer.text ?? '')
+      // The kind line (HPD-220) comes first; the comment follows it.
+      let kind: PostKind | null = null
+      const readOne = (text: string | null) => { const k = takeKind(text ?? ''); kind ||= k.kind; return parseOneComment(k.rest) }
+      let next = readOne(answer.text)
       if (!next) { key.error ||= 'The reply could not be read as a comment'; return aiFail() }
       const problems = check(next)
       if (problems.length && timeLeft() > commentWait()) {
-        const retry = parseOneComment((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, oneOpts)).text ?? '')
+        const retry = readOne((await askOpenAIDetailed(key, prompt.system, `${prompt.user}\n\nYour previous answer broke these rules: ${problems.join('; ')}. Write it again and follow every rule.`, oneOpts)).text)
         if (retry && check(retry).length < problems.length) next = retry
       }
       if (questionsLeft <= 0 && asksQuestion(next)) {
@@ -2706,7 +2742,7 @@ async function handle(req: Request, run: Run): Promise<Response> {
       }
       const notes = [...voiceNotes(next, ownWriting),
         ...(fillerCount(next) && others.some(fillerCount) ? [`it uses a stock line such as ${quoted(FILLER_EXAMPLES.slice(0, 3))}, and the set already has one; say the point directly`] : [])]
-      if (notes.length) next = (await fixComments(writer, [{ text: next, notes }]))[0]
+      if (notes.length) next = (await fixComments(writer, [{ text: next, notes }], kind))[0]
       const { error } = await db.from('post_comments').update({ body: next.slice(0, COMMENT_MAX_CHARS) }).eq('id', target.id)
       if (error) return fail(500, 'server_error', `Saving the comment failed: ${error.message}`)
       const comments = await listComments()
