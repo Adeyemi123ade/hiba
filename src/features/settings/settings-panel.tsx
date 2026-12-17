@@ -11,6 +11,7 @@ import { LinkedInConnectionCard } from '@/features/linkedin/linkedin-components'
 import {
   DraftingSettings, FollowUpSettings, PostingRhythmSettings, QuestionEditor, QuestionRows, questionIntro, questionTitle,
 } from '@/features/settings/settings-forms'
+import { EmailSettings } from '@/features/settings/email-settings'
 import { NameSettings } from '@/features/settings/name-settings'
 import { VoiceSettings } from '@/features/settings/voice-settings'
 import { DeleteAccount } from '@/features/settings/delete-account'
@@ -40,7 +41,7 @@ const SCREENS: Record<string, Screen> = {
   menu: {
     title: 'Settings',
     rows: [
-      { to: 'profile', icon: UserRound, title: 'Profile', line: 'Your name and sign out' },
+      { to: 'profile', icon: UserRound, title: 'Profile', line: 'Your name, email and sign out' },
       { to: 'voice', icon: AudioLines, title: 'Your voice', line: 'How I sound when I write for you' },
       { to: 'content', icon: Lightbulb, title: 'Content and drafting', line: 'Goals, audience, tone, topics and comments' },
       { to: 'rhythm', icon: CalendarClock, title: 'Posting rhythm', line: 'How often, which days and when' },
@@ -52,7 +53,7 @@ const SCREENS: Record<string, Screen> = {
   profile: {
     title: 'Profile',
     // A full-height column, so Sign out can sit low on the screen (HPD-217).
-    body: () => <div className="flex min-h-full flex-col"><NameSettings /><SignOutSettings /></div>,
+    body: () => <div className="flex min-h-full flex-col"><div className="flex flex-col gap-3"><NameSettings /><EmailSettings /></div><SignOutSettings /></div>,
   },
   voice: {
     title: 'Your voice',
