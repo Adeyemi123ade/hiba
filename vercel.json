@@ -36,7 +36,7 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://dyqmzgebcbalboecncjv.supabase.co https://qlqajbhzyorrturnlfmm.supabase.co; connect-src 'self' https://dyqmzgebcbalboecncjv.supabase.co wss://dyqmzgebcbalboecncjv.supabase.co https://qlqajbhzyorrturnlfmm.supabase.co wss://qlqajbhzyorrturnlfmm.supabase.co; font-src 'self' data:; media-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+          "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://dyqmzgebcbalboecncjv.supabase.co https://qlqajbhzyorrturnlfmm.supabase.co; connect-src 'self' https://dyqmzgebcbalboecncjv.supabase.co wss://dyqmzgebcbalboecncjv.supabase.co https://qlqajbhzyorrturnlfmm.supabase.co wss://qlqajbhzyorrturnlfmm.supabase.co; font-src 'self' data:; media-src 'self' blob: https://dyqmzgebcbalboecncjv.supabase.co https://qlqajbhzyorrturnlfmm.supabase.co; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
         },
         {
           "key": "Cross-Origin-Opener-Policy",
