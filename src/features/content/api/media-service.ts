@@ -30,9 +30,13 @@ const TYPES: Record<AttachmentKind, Record<string, string>> = {
     'application/msword': 'doc',
   },
 }
-/** What the file picker accepts, per kind. */
+/**
+ * What the file picker accepts, per kind. Video asks for any video: phones only open their gallery
+ * for "video/*", and an exact list (video/mp4, video/quicktime) hid every gallery video on Android.
+ * The file is still checked after it is picked (checkMedia), so only MP4 and MOV go through.
+ */
 export const ACCEPT: Record<AttachmentKind, string> = {
-  video: 'video/mp4,video/quicktime',
+  video: 'video/*',
   document: '.pdf,.ppt,.pptx,.doc,.docx,application/pdf',
 }
 
