@@ -79,7 +79,7 @@ test('Questions from the How it works menu opens the panel on the landing page',
 
 test('search details: each public page has one H1, its own description and canonical; not found is noindex (HPD-212)', async ({ page }) => {
   const pages = [
-    { path: '/', description: /^Share a thought from your daily activity/ },
+    { path: '/', description: /^Share an idea by voice or type it. Hiba shapes it into a polished post/ },
     { path: '/how-it-works', description: /^Watch one real idea become a LinkedIn post\.$/ },
     { path: '/terms', description: /^The terms for using Hiba\.$/ },
     { path: '/privacy', description: /^How Hiba collects/ },

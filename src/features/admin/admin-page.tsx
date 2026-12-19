@@ -1,12 +1,14 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { clsx } from 'clsx'
+import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, SkeletonCard } from '@/components/ui/card'
 import { Modal } from '@/components/ui/modal'
 import {
   PAGE_SIZE, useAuditLog, useErrors, useOverview, useSetSuspended, useUsers, type AdminUser, type Overview,
 } from '@/features/admin/admin-api'
+import { ConnectedAccountsPanel, FailureLogPanel } from '@/features/admin/admin-details'
 import { STATUS_ORDER, ago, eventLabel, lastThirtyDays, publisherState, statusLabel, successRate } from '@/features/admin/admin-format'
 
 /**
@@ -56,6 +58,34 @@ function Stat({ label, value, tone = 'plain' }: { label: string; value: ReactNod
   )
 }
 
+/**
+ * A number that opens its details under the card (owner, 19 Dec 2026, HPD-219): same look as the
+ * other numbers, with a small arrow, and no new card.
+ */
+function ExpandStat({ label, value, tone = 'plain', open, controls, onToggle }: {
+  label: string; value: ReactNode; tone?: 'plain' | 'bad' | 'good'; open: boolean; controls: string; onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onToggle}
+      className={clsx('rounded-[var(--radius-md)] border bg-[var(--color-surface)] px-3 py-3 text-left transition-colors hover:border-[var(--color-primary)] active:bg-[var(--color-bg-cream)]',
+        open ? 'border-[var(--color-primary)]' : 'border-[var(--color-border)]')}
+    >
+      <p className="flex items-center justify-between gap-1 text-xs text-[var(--color-text-secondary)]">
+        {label}
+        <ChevronDown size={14} aria-hidden="true" className={clsx('shrink-0 transition-transform', open && 'rotate-180')} />
+      </p>
+      <p className={clsx('mt-1 text-xl font-semibold tabular-nums',
+        tone === 'bad' ? 'text-red-700' : tone === 'good' ? 'text-[var(--color-primary-dark)]' : 'text-[var(--color-text-primary)]')}>
+        {value}
+      </p>
+    </button>
+  )
+}
+
 function LoadError({ what, retry }: { what: string; retry: () => void }) {
   return (
     <Card>
@@ -67,6 +97,8 @@ function LoadError({ what, retry }: { what: string; retry: () => void }) {
 
 function OverviewSection() {
   const { data, isLoading, isError, refetch } = useOverview()
+  const [open, setOpen] = useState<'connected' | 'failed' | null>(null)
+  const toggle = (which: 'connected' | 'failed') => setOpen((o) => (o === which ? null : which))
   if (isLoading) return <SkeletonCard lines={4} />
   if (isError || !data) return <LoadError what="the overview" retry={() => void refetch()} />
   return (
@@ -99,13 +131,15 @@ function OverviewSection() {
           <span id="admin-linkedin">LinkedIn</span>
         </SectionTitle>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          <Stat label="Connected" value={data.linkedin.connected} />
+          <ExpandStat label="Connected" value={data.linkedin.connected} open={open === 'connected'} controls="admin-connected-panel" onToggle={() => toggle('connected')} />
           <Stat label="Expiring in 7 days" value={data.linkedin.expiring_7d} />
           <Stat label="Expired" value={data.linkedin.expired} tone={data.linkedin.expired ? 'bad' : 'plain'} />
           <Stat label="Published" value={data.linkedin.published_30d} />
-          <Stat label="Failed" value={data.linkedin.failed_30d} tone={data.linkedin.failed_30d ? 'bad' : 'plain'} />
+          <ExpandStat label="Failed" value={data.linkedin.failed_30d} tone={data.linkedin.failed_30d ? 'bad' : 'plain'} open={open === 'failed'} controls="admin-failed-panel" onToggle={() => toggle('failed')} />
           <Stat label="Success rate" value={successRate(data.linkedin.published_30d, data.linkedin.failed_30d)} />
         </div>
+        {open === 'connected' && <ConnectedAccountsPanel />}
+        {open === 'failed' && <FailureLogPanel />}
       </Card>
     </>
   )

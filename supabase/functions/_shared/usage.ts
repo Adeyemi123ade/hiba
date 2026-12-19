@@ -83,6 +83,10 @@ export interface UsageEntry {
   ideaId?: string | null
   postId?: string | null
   error?: string
+  /** HPD-219: succeeded or failed (voice never asks a clarifying question). */
+  status?: 'succeeded' | 'failed' | 'clarification'
+  /** The short code the app received, for the admin failure log. */
+  errorCode?: string
 }
 
 /** Writes one usage row. A failure here never affects what the person sees. */
@@ -102,6 +106,8 @@ export async function recordUsage(db: any, e: UsageEntry) {
     idea_id: e.ideaId ?? null,
     post_id: e.postId ?? null,
     error: e.error ? e.error.slice(0, 500) : null,
+    status: e.status ?? (e.ok ? 'succeeded' : 'failed'),
+    error_code: e.errorCode ? e.errorCode.slice(0, 60) : null,
   })
   if (error) console.error('Usage not recorded (is migration 0019 run?)', error.message)
 }

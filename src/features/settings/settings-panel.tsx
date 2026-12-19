@@ -12,6 +12,7 @@ import {
   DraftingSettings, FollowUpSettings, PostingRhythmSettings, QuestionEditor, QuestionRows, questionIntro, questionTitle,
 } from '@/features/settings/settings-forms'
 import { EmailSettings } from '@/features/settings/email-settings'
+import { HibaAccountSummary } from '@/features/settings/hiba-account-summary'
 import { NameSettings } from '@/features/settings/name-settings'
 import { VoiceSettings } from '@/features/settings/voice-settings'
 import { DeleteAccount } from '@/features/settings/delete-account'
@@ -99,6 +100,7 @@ const SCREENS: Record<string, Screen> = {
     intro: 'Connect your accounts so I can publish for you when you say so.',
     body: () => (
       <>
+        <HibaAccountSummary />
         <LinkedInConnectionCard />
         <ul className="flex flex-col gap-3" aria-label="Coming soon">
           {COMING_SOON.map((p) => (

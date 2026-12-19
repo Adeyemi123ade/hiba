@@ -103,6 +103,12 @@ interface UsageEntry {
   ideaId?: string | null
   postId?: string | null
   error?: string
+  /** HPD-219: succeeded, failed, or clarification (the AI asked the person a question instead). */
+  status?: 'succeeded' | 'failed' | 'clarification'
+  /** The short code the app received (ai_failed, ai_busy, not_configured ...). */
+  errorCode?: string
+  /** Which platform(s) the request was for, e.g. "linkedin" or "linkedin,x". */
+  platform?: string | null
 }
 
 /** Writes one usage row. A failure here never affects what the person sees. */
@@ -122,6 +128,9 @@ async function recordUsage(db: any, e: UsageEntry) {
     idea_id: e.ideaId ?? null,
     post_id: e.postId ?? null,
     error: e.error ? e.error.slice(0, 500) : null,
+    status: e.status ?? (e.ok ? 'succeeded' : 'failed'),
+    error_code: e.errorCode ? e.errorCode.slice(0, 60) : null,
+    platform: e.platform ? e.platform.slice(0, 60) : null,
   })
   if (error) console.error('Usage not recorded (is migration 0019 run?)', error.message)
 }
@@ -2589,16 +2598,41 @@ interface Run {
   ai?: AiMeter
   ideaId?: string
   postId?: string
+  /** HPD-219: the platform(s) the request was for, for the failure log. */
+  platform?: string
+}
+
+/** The code in an error answer ({ error: 'ai_failed' }), or '' when there is none. */
+async function answerCode(res: Response): Promise<string> {
+  if (res.status === 200) return ''
+  try {
+    const body = await res.clone().json() as { error?: unknown }
+    return typeof body.error === 'string' ? body.error : ''
+  } catch {
+    return ''
+  }
 }
 
 Deno.serve(async (req) => {
   const run: Run = {}
   const res = await safely(req, 'generate-drafts', () => handle(req, run))
-  if (run.db && run.userId && run.op && run.ai && run.ai.calls > 0) {
+  // HPD-219: a request is recorded when it used the AI, and also when it failed on the server before
+  // reaching the AI (missing key, database error), so every failure shows on the admin failure log.
+  // A clarifying question is recorded as such, not as a failure. Daily-limit and bad-request
+  // refusals are not failures and are not recorded.
+  if (run.db && run.userId && run.op && run.ai && (run.ai.calls > 0 || res.status >= 500 || res.status === 422)) {
+    const code = await answerCode(res)
+    const clarification = code === 'needs_clarification'
     await recordUsage(run.db, {
       userId: run.userId, operation: run.op, ok: res.status === 200, model: run.op === 'comments' || run.op === 'comment_rewrite' ? COMMENT_MODEL : run.ai.model, calls: run.ai.calls,
       input: run.ai.input, cached: run.ai.cached, output: run.ai.output, cost: chatCost(run.ai),
-      ideaId: run.ideaId, postId: run.postId, error: res.status === 200 ? undefined : run.ai.error || `status ${res.status}`,
+      ideaId: run.ideaId, postId: run.postId,
+      status: res.status === 200 ? 'succeeded' : clarification ? 'clarification' : 'failed',
+      errorCode: code || (res.status === 200 ? undefined : `status_${res.status}`),
+      platform: run.platform,
+      error: res.status === 200 ? undefined
+        : clarification ? 'The idea was unclear, so the AI asked the person a question instead of writing.'
+        : run.ai.error || `The server answered ${res.status}${code ? ` (${code})` : ''} before the AI finished.`,
     })
   }
   return withOrigin(res, req.headers.get('origin'))
@@ -2697,8 +2731,7 @@ async function handle(req: Request, run: Run): Promise<Response> {
   if (countError) return fail(500, 'server_error')
   if ((count ?? 0) >= RATE_LIMIT_PER_HOUR) return fail(429, 'rate_limited')
 
-  const openaiKey = Deno.env.get('OPENAI_API_KEY')
-  if (!openaiKey) return fail(503, 'not_configured', 'OPENAI_API_KEY is not set')
+  const openaiKey = Deno.env.get('OPENAI_API_KEY') ?? ''
   const key = newMeter(openaiKey, MODEL)
   const aiFail = () => fail(key.failure === 'unavailable' ? 503 : 502, key.failure === 'busy' ? 'ai_busy' : key.failure === 'unavailable' ? 'not_configured' : 'ai_failed')
 
@@ -2711,7 +2744,8 @@ async function handle(req: Request, run: Run): Promise<Response> {
     : 'draft'
   const allowance = await checkAllowance(db, op)
   if (!allowance.allowed) return reply(429, { error: 'daily_limit', operation: op, nextAt: allowance.nextAt })
-  Object.assign(run, { db, userId, op, ai: key, ideaId })
+  Object.assign(run, { db, userId, op, ai: key, ideaId, platform: commentMode ? 'linkedin' : (only ?? requested?.join(',') ?? undefined) })
+  if (!openaiKey) { key.error = 'OPENAI_API_KEY is not set in Supabase secrets'; return fail(503, 'not_configured', key.error) }
 
   // A chosen angle must exist, be the caller's (RLS) and belong to this idea.
   let angle: (ChosenAngle & { id: string }) | undefined
@@ -2890,6 +2924,7 @@ async function handle(req: Request, run: Run): Promise<Response> {
   const wanted: Platform[] = only ? [only]
     : requested ?? (angle && hadPlatforms.length ? PLATFORMS.filter((p) => hadPlatforms.includes(p)) : defaultPlatforms)
   const auto = autoRequested && !rewrite && !angle && (profile?.onboarding ?? {}).approval === 'publish-automatically'
+  run.platform = wanted.join(',')
   const { system, user } = buildPrompt(profile, idea.body, rewrite, angle, voice, wanted, feedback, auto, auto ? autoImages : [])
   const firstRaw = (await askOpenAIDetailed(key, system, user, draftOptions(wanted))).text
   if (firstRaw === null) return aiFail()

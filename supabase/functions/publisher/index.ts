@@ -547,6 +547,18 @@ async function logAttempt(db: Db, userId: string, postId: string, commentId: str
     detail: detail ? detail.slice(0, 500) : null,
   })
   if (error) console.error('Logging attempt failed', error.message)
+  // HPD-219: the connection remembers when LinkedIn last accepted it and its last refusal, for the
+  // connected-account details on the admin page. Best effort (columns from migration 0034).
+  const refused = outcome === 'failed' && /LinkedIn refused your connection/.test(detail ?? '')
+  if (outcome === 'published' || refused) {
+    const now = new Date().toISOString()
+    const { error: connError } = await db.from('linkedin_connections')
+      .update(outcome === 'published'
+        ? { last_verified_at: now, last_error: null, last_error_at: null }
+        : { last_error: 'LinkedIn refused the access (401) while the scheduler was posting.', last_error_at: now })
+      .eq('user_id', userId)
+    if (connError) console.error('Connection state not saved (is migration 0034 run?)', connError.message)
+  }
 }
 
 /** The owner's LinkedIn access, or a plain reason why there is none. */

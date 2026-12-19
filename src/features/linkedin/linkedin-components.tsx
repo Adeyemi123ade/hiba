@@ -94,9 +94,15 @@ export function LinkedInConnectionCard() {
 
           {connection.isSuccess && c && (
             <>
-              <p className="text-sm text-[var(--color-text-primary)]">
-                {isExpired(c) ? 'Connection expired' : 'Connected'}{c.name ? ` as ${c.name}` : ''}
-              </p>
+              {/* HPD-219: the actual LinkedIn account, as LinkedIn returned it, so the person can check it is the right one. */}
+              <div className="mt-1">
+                <p className="min-w-0 text-sm text-[var(--color-text-primary)]">
+                  <span className="block truncate font-semibold">{c.name ?? 'Name not provided by LinkedIn'}</span>
+                  <span className="block text-xs text-[var(--color-text-secondary)]">
+                    {isExpired(c) ? 'Connection expired' : 'Connected'} · {new Date(c.connected_at).toLocaleDateString(undefined, { dateStyle: 'medium' })}
+                  </span>
+                </p>
+              </div>
               <p className="text-xs text-[var(--color-text-secondary)]">
                 {isExpired(c)
                   ? 'LinkedIn connections last about 60 days. Reconnect to keep posting.'
