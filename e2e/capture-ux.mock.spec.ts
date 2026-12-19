@@ -121,6 +121,41 @@ test('phone: the bottom menu steps aside while typing, so it never covers the te
   await expect(menu).toBeVisible()
 })
 
+test('phone: the line being typed stays above the keyboard while the idea grows (owner, 19 Dec 2026)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'phone', 'The keyboard is only on phones')
+  await start(page)
+  await page.goto('/dashboard/capture')
+  const box = page.locator('#idea')
+  await box.click()
+  // The keyboard takes the lower half of the screen.
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: size.width, height: 380 })
+  // Where the cursor's line ends on screen, measured with an invisible copy of the box.
+  const lineInView = () => page.evaluate(() => {
+    const el = document.querySelector('#idea') as HTMLTextAreaElement
+    const style = getComputedStyle(el)
+    const copy = document.createElement('div')
+    for (const p of ['boxSizing', 'width', 'padding', 'border', 'font', 'lineHeight', 'letterSpacing', 'wordSpacing'] as const) copy.style[p] = style[p]
+    Object.assign(copy.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' })
+    copy.textContent = el.value.slice(0, el.selectionEnd)
+    const mark = document.createElement('span')
+    mark.textContent = '\u200b'
+    copy.appendChild(mark)
+    document.body.appendChild(copy)
+    const lineBottom = el.getBoundingClientRect().top + mark.offsetTop - el.scrollTop + parseFloat(style.lineHeight)
+    copy.remove()
+    const vv = window.visualViewport!
+    return lineBottom <= vv.offsetTop + vv.height && lineBottom > vv.offsetTop
+  })
+  for (let i = 1; i <= 14; i++) {
+    await box.press('End')
+    await box.pressSequentially(`Line ${i} of an idea that keeps growing`)
+    await box.press('Enter')
+    await expect.poll(lineInView).toBe(true)
+  }
+  await page.screenshot({ path: `test-results/typing-in-view-${info.project.name}.png` })
+})
+
 test('first draft: no earlier versions; one angle rewrites once; then earlier versions appear', async ({ page }) => {
   const { fake } = await start(page)
   await page.goto('/dashboard/capture')

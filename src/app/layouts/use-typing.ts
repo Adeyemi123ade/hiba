@@ -11,8 +11,8 @@ function isTextField(el: Element | null): el is HTMLElement {
 
 /**
  * Owner, 11 Dec 2026: while typing on a phone, the bottom menu must not sit above the keyboard and
- * cover the text. True while a text box has focus. When the keyboard opens, the box is brought back
- * into view if the keyboard covers it.
+ * cover the text. True while a text box has focus. Keeping the line being typed above the keyboard
+ * is done for every screen by lib/keep-caret-visible.ts (owner, 19 Dec 2026).
  */
 export function useTyping(): boolean {
   const [typing, setTyping] = useState(() => isTextField(document.activeElement))
@@ -24,20 +24,11 @@ export function useTyping(): boolean {
     update()
     // focusout fires before the next field gets focus: check once focus has settled.
     const onFocusOut = () => setTimeout(update, 0)
-    const vv = window.visualViewport
-    const keepInView = () => {
-      const el = document.activeElement
-      if (!vv || !isTextField(el)) return
-      const box = el.getBoundingClientRect()
-      if (box.top > vv.height || box.bottom > vv.height) el.scrollIntoView({ block: 'nearest' })
-    }
     document.addEventListener('focusin', update)
     document.addEventListener('focusout', onFocusOut)
-    vv?.addEventListener('resize', keepInView)
     return () => {
       document.removeEventListener('focusin', update)
       document.removeEventListener('focusout', onFocusOut)
-      vv?.removeEventListener('resize', keepInView)
     }
   }, [])
 
