@@ -485,6 +485,25 @@ async function handle(req: Request): Promise<Response> {
   const redirectUri = Deno.env.get('LINKEDIN_REDIRECT_URI') ?? `${supabaseUrl}/functions/v1/linkedin-callback`
   const key = await encryptionKey()
 
+  // HPD-219: what the admin failure log and the connected-account details need. Best effort: a
+  // problem here is written to the function log and never changes what the person sees.
+  const logFailure = async (postId: string, commentId: string | null, outcome: 'failed' | 'unconfirmed', code: string, detail: string) => {
+    const { error } = await db.rpc('record_publish_failure', {
+      p_post_id: postId, p_comment_id: commentId, p_outcome: outcome, p_error_code: code, p_detail: detail.slice(0, 500),
+    })
+    if (error) console.error('Failure not recorded (is migration 0034 run?)', error.message)
+  }
+  const connectionRefused = async (why: string) => {
+    const { error } = await db.from('linkedin_connections')
+      .update({ last_error: why.slice(0, 300), last_error_at: new Date().toISOString() }).eq('user_id', userId)
+    if (error) console.error('Connection state not saved (is migration 0034 run?)', error.message)
+  }
+  const connectionWorked = async () => {
+    const { error } = await db.from('linkedin_connections')
+      .update({ last_verified_at: new Date().toISOString(), last_error: null, last_error_at: null }).eq('user_id', userId)
+    if (error) console.error('Connection state not saved (is migration 0034 run?)', error.message)
+  }
+
   // ---------- info: lets the app check this function is up to date before posting ----------
   // An out-of-date copy would post without the image and could not post comments, so the app
   // refuses to post unless this answers with both features. Bump FUNCTION_VERSION on changes.
@@ -567,6 +586,9 @@ async function handle(req: Request): Promise<Response> {
     }
     const { error } = await db.from('linkedin_connections').upsert(row, { onConflict: 'user_id' })
     if (error) return fail(500, 'server_error')
+    // LinkedIn has just accepted this account (migration 0034 columns; not part of the upsert so
+    // connecting keeps working before that migration is run).
+    await connectionWorked()
     return reply(200, { name: row.name, picture: row.picture, expires_at: expiresAt })
   }
 
@@ -603,10 +625,19 @@ async function handle(req: Request): Promise<Response> {
 
     const { data: conn } = await db.from('linkedin_connections')
       .select('member_id, access_token_enc, expires_at').eq('user_id', userId).maybeSingle()
-    if (!conn) return fail(409, 'not_connected')
-    if (new Date(conn.expires_at).getTime() <= Date.now()) return fail(401, 'linkedin_expired')
+    if (!conn) {
+      await logFailure(postId, null, 'failed', 'not_connected', 'Publish now: LinkedIn is not connected.')
+      return fail(409, 'not_connected')
+    }
+    if (new Date(conn.expires_at).getTime() <= Date.now()) {
+      await logFailure(postId, null, 'failed', 'linkedin_expired', 'Publish now: the LinkedIn connection had expired.')
+      return fail(401, 'linkedin_expired')
+    }
     const accessToken = await decryptToken(key, conn.access_token_enc)
-    if (!accessToken) return fail(401, 'linkedin_expired')
+    if (!accessToken) {
+      await logFailure(postId, null, 'failed', 'linkedin_expired', 'Publish now: the saved LinkedIn access could not be read (encryption key changed?). Reconnecting fixes it.')
+      return fail(401, 'linkedin_expired')
+    }
 
     // Claim the post so a double click or a second tab cannot publish it twice.
     // Only one request can move it from approved; the database rules allow approved -> scheduled.
@@ -627,6 +658,8 @@ async function handle(req: Request): Promise<Response> {
       if ('error' in sent) {
         await release()
         if (sent.detail) console.error('Attachment not sent', sent.detail)
+        if (sent.error === 'linkedin_expired') await connectionRefused('LinkedIn refused the access (401) while uploading an attachment.')
+        await logFailure(postId, null, 'failed', sent.error, `Publish now: the ${attachment.kind} was not sent (${sent.status}). ${sent.detail || ''}`.trim())
         return fail(sent.status, sent.error)
       }
       result = await createMediaPost(accessToken, conn.member_id, text, attachment, sent.urn)
@@ -635,6 +668,8 @@ async function handle(req: Request): Promise<Response> {
         const uploaded = await uploadImages(db, accessToken, conn.member_id, images)
         if ('error' in uploaded) {
           await release()
+          if (uploaded.error === 'linkedin_expired') await connectionRefused('LinkedIn refused the access (401) while uploading an image.')
+          await logFailure(postId, null, 'failed', uploaded.error, `Publish now: an image was not sent (${uploaded.status}). ${uploaded.detail ?? ''}`.trim())
           return fail(uploaded.status, uploaded.error)
         }
         media = uploaded.media
@@ -649,17 +684,25 @@ async function handle(req: Request): Promise<Response> {
         status: 'failed',
         failure_reason: 'LinkedIn did not answer, so Hiba could not confirm whether this post went out. Check your LinkedIn profile before trying again.',
       }).eq('id', postId).eq('status', 'scheduled')
+      await logFailure(postId, null, 'unconfirmed', 'publish_unconfirmed', 'Publish now: LinkedIn did not answer, so it is unknown whether the post went out.')
       return fail(502, 'publish_unconfirmed')
     }
     if (result.kind === 'expired') {
       await release()
+      await connectionRefused('LinkedIn refused the access (401) when posting.')
+      await logFailure(postId, null, 'failed', 'linkedin_expired', 'Publish now: LinkedIn refused the access (401). The person must reconnect LinkedIn.')
       return fail(401, 'linkedin_expired')
     }
     if (result.kind !== 'ok') {
       await release()
-      console.error('LinkedIn refused post', result.kind === 'refused' ? result.status : 403, result.detail)
+      const status = result.kind === 'refused' ? result.status : 403
+      console.error('LinkedIn refused post', status, result.detail)
+      if (status === 403) await connectionRefused(`LinkedIn did not allow posting (403). ${result.detail}`)
+      await logFailure(postId, null, 'failed', status === 403 ? 'linkedin_forbidden' : status === 429 ? 'linkedin_rate_limited' : 'linkedin_failed',
+        `Publish now: LinkedIn refused the post (${status}). ${result.detail}`.trim())
       return fail(502, 'linkedin_failed')
     }
+    await connectionWorked()
     const urn = result.urn
     const externalUrl = postUrl(urn)
 
@@ -706,10 +749,19 @@ async function handle(req: Request): Promise<Response> {
 
     const { data: conn } = await db.from('linkedin_connections')
       .select('member_id, access_token_enc, expires_at').eq('user_id', userId).maybeSingle()
-    if (!conn) return fail(409, 'not_connected')
-    if (new Date(conn.expires_at).getTime() <= Date.now()) return fail(401, 'linkedin_expired')
+    if (!conn) {
+      await logFailure(post.id, commentId, 'failed', 'not_connected', 'Comment: LinkedIn is not connected.')
+      return fail(409, 'not_connected')
+    }
+    if (new Date(conn.expires_at).getTime() <= Date.now()) {
+      await logFailure(post.id, commentId, 'failed', 'linkedin_expired', 'Comment: the LinkedIn connection had expired.')
+      return fail(401, 'linkedin_expired')
+    }
     const accessToken = await decryptToken(key, conn.access_token_enc)
-    if (!accessToken) return fail(401, 'linkedin_expired')
+    if (!accessToken) {
+      await logFailure(post.id, commentId, 'failed', 'linkedin_expired', 'Comment: the saved LinkedIn access could not be read. Reconnecting fixes it.')
+      return fail(401, 'linkedin_expired')
+    }
 
     const { data: claimed } = await db.from('post_comments')
       .update({ status: 'publishing' }).eq('id', commentId).eq('status', 'approved').select('id')
@@ -721,24 +773,31 @@ async function handle(req: Request): Promise<Response> {
     if (result.kind === 'no_answer') {
       const reason = 'LinkedIn did not answer, so Hiba could not confirm whether this comment was posted. Check your post on LinkedIn before trying again.'
       await markFailed(reason)
+      await logFailure(post.id, commentId, 'unconfirmed', 'comment_unconfirmed', `Comment: ${reason}`)
       return fail(502, 'comment_unconfirmed', reason)
     }
     if (result.kind === 'expired') {
       await db.from('post_comments').update({ status: 'approved' }).eq('id', commentId).eq('status', 'publishing')
+      await connectionRefused('LinkedIn refused the access (401) when posting a comment.')
+      await logFailure(post.id, commentId, 'failed', 'linkedin_expired', 'Comment: LinkedIn refused the access (401). The person must reconnect LinkedIn.')
       return fail(401, 'linkedin_expired')
     }
     if (result.kind === 'forbidden') {
       console.error('LinkedIn refused comment (403)', result.detail)
       const reason = 'LinkedIn did not allow Hiba to post this comment. Copy it and post it yourself.'
       await markFailed(reason)
+      await logFailure(post.id, commentId, 'failed', 'comment_not_allowed', `Comment: LinkedIn did not allow it (403). ${result.detail}`.trim())
       return fail(403, 'comment_not_allowed', reason)
     }
     if (result.kind === 'refused') {
       console.error('LinkedIn refused comment', result.status, result.detail)
       const reason = 'LinkedIn did not accept this comment. Nothing was posted.'
       await markFailed(reason)
+      await logFailure(post.id, commentId, 'failed', result.status === 429 ? 'linkedin_rate_limited' : 'linkedin_failed',
+        `Comment: LinkedIn refused it (${result.status}). ${result.detail}`.trim())
       return fail(502, 'linkedin_failed', reason)
     }
+    await connectionWorked()
     const commentUrn = result.urn
     const { error } = await db.from('post_comments')
       .update({ status: 'published', external_id: commentUrn ? commentUrn.slice(0, 300) : null }).eq('id', commentId)

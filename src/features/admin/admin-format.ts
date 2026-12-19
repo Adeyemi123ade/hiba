@@ -56,3 +56,65 @@ export function lastThirtyDays(days: { day: string; count: number }[], now = Dat
     return { day, count: counts.get(day) ?? 0 }
   })
 }
+
+// ---------- failure log (HPD-219) ----------
+
+const OPERATIONS: Record<string, string> = {
+  draft: 'Write drafts from an idea',
+  rewrite: 'Rewrite a draft',
+  angles: 'Suggest angles',
+  comments: 'Write follow-up comments',
+  comment_rewrite: 'Rewrite one comment',
+  voice: 'Turn a voice note into text',
+  publish_post: 'Publish a post',
+  publish_comment: 'Post a follow-up comment',
+}
+export const operationLabel = (op: string) => OPERATIONS[op] ?? op
+export const OPERATION_OPTIONS = Object.keys(OPERATIONS)
+
+const FAILURE_STATUS: Record<string, string> = {
+  failed: 'Failed',
+  unconfirmed: 'Not confirmed',
+  retry: 'Will retry',
+  clarification: 'Asked to clarify',
+  succeeded: 'Succeeded',
+  published: 'Published',
+}
+export const failureStatusLabel = (status: string) => FAILURE_STATUS[status] ?? status
+
+const PLATFORM_NAMES: Record<string, string> = { linkedin: 'LinkedIn', x: 'X', substack: 'Substack', facebook: 'Facebook', tiktok: 'TikTok' }
+/** "linkedin,x" -> "LinkedIn, X". */
+export const platformNames = (platform: string | null) =>
+  platform ? platform.split(',').map((p) => PLATFORM_NAMES[p.trim()] ?? p.trim()).join(', ') : ''
+
+export type FailureSource =
+  | 'Unclear idea (not a failure)' | 'AI settings or account' | 'AI provider busy' | 'AI processing'
+  | 'Authentication' | 'Permissions' | 'API limits' | 'Platform integration' | 'Server'
+
+/** Where a failure came from, from its code and reason, so patterns can be read at a glance. */
+export function failureSource(r: { kind: 'ai' | 'publish'; status: string; error_code: string | null; message: string | null }): FailureSource {
+  const code = r.error_code ?? ''
+  const text = r.message ?? ''
+  if (r.status === 'clarification' || code === 'needs_clarification') return 'Unclear idea (not a failure)'
+  // An OpenAI key or credit problem (its own 401/429) is about Hiba's AI account, not the person's login.
+  if (r.kind === 'ai' && (code === 'not_configured' || /OPENAI_BAD_KEY|OPENAI_NO_CREDIT|not set|does not know the model/i.test(text))) return 'AI settings or account'
+  if (code === 'unauthorized' || code === 'not_connected' || code === 'linkedin_expired' || /refused the access|refused your connection|\(401\)|expired|not connected/i.test(text)) return 'Authentication'
+  if (code === 'linkedin_forbidden' || code === 'comment_not_allowed' || /\(403\)|did not allow/i.test(text)) return 'Permissions'
+  if (r.kind === 'ai') {
+    if (code === 'ai_busy' || code === 'busy' || /rate limit|took longer|could not reach|\(429\)/i.test(text)) return 'AI provider busy'
+    if (code === 'server_error' || /^status_5/.test(code)) return 'Server'
+    return 'AI processing'
+  }
+  if (code === 'linkedin_rate_limited' || /\(429\)|rate limit/i.test(text)) return 'API limits'
+  if (code === 'server_error' || code === 'not_configured') return 'Server'
+  return 'Platform integration'
+}
+
+/** What happened next: retries inside the request, and the next try of the same thing. */
+export function retryLabel(r: { kind: 'ai' | 'publish'; attempts: number; later_status: string | null; later_at: string | null }): string {
+  const tried = r.kind === 'ai'
+    ? (r.attempts > 1 ? `AI called ${r.attempts} times in this request` : r.attempts === 0 ? 'Stopped before the AI was called' : 'AI called once')
+    : (r.attempts > 1 ? `Attempt ${r.attempts}` : 'First attempt')
+  if (!r.later_status) return `${tried}. Not tried again yet.`
+  return `${tried}. Tried again: ${failureStatusLabel(r.later_status).toLowerCase()}.`
+}

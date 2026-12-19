@@ -163,7 +163,12 @@ async function handle(req: Request): Promise<Response> {
   if (!allowance.allowed) return reply(429, { error: 'daily_limit', nextAt: allowance.nextAt })
 
   const key = Deno.env.get('OPENAI_API_KEY')
-  if (!key) return fail(503, 'not_configured')
+  if (!key) {
+    // HPD-219: recorded, so the admin failure log shows why voice stopped working.
+    await recordUsage(db, { userId, operation: 'voice', ok: false, model: MODEL, calls: 0, cost: 0,
+      errorCode: 'not_configured', error: 'OPENAI_API_KEY is not set in Supabase secrets' })
+    return fail(503, 'not_configured')
+  }
 
   const { error: logError } = await db.from('transcription_requests').insert({ user_id: userId })
   if (logError) return fail(500, 'server_error')
@@ -186,6 +191,7 @@ async function handle(req: Request): Promise<Response> {
     userId, operation: 'voice', ok: result.ok, model, calls,
     input: result.ok ? result.tokensIn : 0, output: result.ok ? result.tokensOut : 0,
     audioSeconds, cost: result.ok ? audioCost(model, audioSeconds) : 0, error: result.ok ? undefined : result.why,
+    errorCode: result.ok ? undefined : result.busy ? 'busy' : 'failed',
   })
   if (!result.ok) return fail(502, result.busy ? 'busy' : 'failed')
   return reply(200, { text: result.text })
